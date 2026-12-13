@@ -63,7 +63,7 @@ const Index = () => {
         },
         body: JSON.stringify({
           originalPrompt: inputPrompt,
-          category: selectedCategory
+          category: selectedCategory === 'Image Gen' ? 'Image Generation' : selectedCategory
         })
       });
 
