@@ -4,8 +4,8 @@ import { CheckCircle, Globe, Timer, MessageCircle, ShieldCheck } from 'lucide-re
 const TrustIndicator = () => {
   const trustItems = [
     { text: "We do not collect or store user prompts", icon: ShieldCheck },
-    { text: "10K+ prompts improved so far", icon: CheckCircle },
-    { text: "Used in 10+ countries", icon: Globe },
+    { text: "500K+ prompts improved so far", icon: CheckCircle },
+    { text: "Used in 50+ countries", icon: Globe },
     { text: "Based on real experts' feedback", icon: MessageCircle }
   ];
 
