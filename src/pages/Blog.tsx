@@ -4,7 +4,7 @@ import { ArrowLeft } from 'lucide-react';
 
 const Blog = () => {
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50">
+    <div className="min-h-screen bg-background">
       <header className="w-full py-4 sm:py-6 px-4">
         <div className="max-w-4xl mx-auto flex items-center justify-between">
           <Link 
@@ -15,7 +15,7 @@ const Blog = () => {
             Back to Home
           </Link>
           <img 
-            src="/lovable-uploads/385e0a65-e43e-4b8c-a807-16e2af5aacfd.png" 
+            src="/fixmyprompts-logo.png" 
             alt="FixMyPrompts" 
             className="h-8 sm:h-10 object-contain"
           />

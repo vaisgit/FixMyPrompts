@@ -4,21 +4,15 @@ A mobile-first React + Tailwind SPA that helps users improve their AI prompts us
 
 ## Project info
 
-**URL**: https://lovable.dev/projects/90e29bb4-a7b0-4c65-b593-115a51c2e3ff
 
 ## How can I edit this code?
 
 There are several ways of editing your application.
 
-**Use Lovable**
-
-Simply visit the [Lovable Project](https://lovable.dev/projects/90e29bb4-a7b0-4c65-b593-115a51c2e3ff) and start prompting.
-
-Changes made via Lovable will be committed automatically to this repo.
 
 **Use your preferred IDE**
 
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
+If you want to work locally using your own IDE, you can clone this repo and push changes.
 
 The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
 
@@ -127,8 +121,8 @@ Authorization: Bearer <EXTENSION_TOKEN>
 
 ## How can I deploy this project?
 
-### Frontend (Lovable)
-Simply open [Lovable](https://lovable.dev/projects/90e29bb4-a7b0-4c65-b593-115a51c2e3ff) and click on Share -> Publish.
+### Frontend
+Build with Vite and deploy the contents of `dist/` to your hosting provider (e.g., Cloudflare Pages or any static host).
 
 ### Backend (Cloudflare Workers)
 
@@ -151,10 +145,3 @@ Simply open [Lovable](https://lovable.dev/projects/90e29bb4-a7b0-4c65-b593-115a5
 
 The worker will be available at `https://fixmyprompts.your-subdomain.workers.dev/api/rewrite`
 
-## Can I connect a custom domain to my Lovable project?
-
-Yes, you can!
-
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
-
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/tips-tricks/custom-domain#step-by-step-guide)

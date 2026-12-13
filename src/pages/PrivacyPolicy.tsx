@@ -4,7 +4,7 @@ import { ArrowLeft } from 'lucide-react';
 
 const PrivacyPolicy = () => {
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50">
+    <div className="min-h-screen bg-background">
       <header className="w-full py-4 sm:py-6 px-4">
         <div className="max-w-4xl mx-auto flex items-center justify-between">
           <Link 
@@ -15,14 +15,14 @@ const PrivacyPolicy = () => {
             Back to Home
           </Link>
           <img 
-            src="/lovable-uploads/385e0a65-e43e-4b8c-a807-16e2af5aacfd.png" 
+            src="/fixmyprompts-logo.png" 
             alt="FixMyPrompts" 
             className="h-8 sm:h-10 object-contain"
           />
         </div>
       </header>
       <main className="max-w-2xl mx-auto px-4 py-12 sm:py-16">
-        <article className="prose prose-blue prose-lg bg-white/80 rounded-2xl shadow-md p-6 sm:p-10 border border-slate-200">
+        <article className="prose prose-neutral prose-lg bg-white/80 rounded-2xl shadow-md p-6 sm:p-10 border border-slate-200">
           <h1 className="text-3xl font-bold mb-4">FixMyPrompts Privacy Policy</h1>
           <p>At <strong>FixMyPrompts</strong>, we respect your privacy and are committed to protecting your data. This policy outlines what we do and do <strong>not</strong> collect when you use our AI prompt optimization tool.</p>
 
@@ -78,7 +78,7 @@ const PrivacyPolicy = () => {
           </ul>
 
           <h2 className="mt-8 text-2xl font-semibold">Contact Us</h2>
-          <p>For questions or requests to delete anonymized feedback data, please visit: <a href="https://fixmyprompts.com/contact" className="text-blue-600 underline">fixmyprompts.com/contact</a></p>
+          <p>For questions or requests to delete anonymized feedback data, please visit: <a href="https://fixmyprompts.com/contact" className="text-accent underline">fixmyprompts.com/contact</a></p>
 
           <hr className="my-8" />
           <p className="text-sm text-slate-500"><strong>Last Updated:</strong> July 2, 2025</p>

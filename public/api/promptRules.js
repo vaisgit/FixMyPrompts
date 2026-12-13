@@ -31,4 +31,16 @@ export const categoryInstructions = {
   'Problem Solving': 'Frame with clear problem definition, constraints, desired outcome, step-by-step approach, and success criteria. Provide practical, solution-oriented guidance with actionable steps.',
   
   'Image Generation': 'Add detailed visual descriptions including composition, lighting, style, mood, technical specifications, and artistic references. Specify image quality, camera settings, and visual elements clearly.'
-}; 
+};
+
+export const graderSystemPrompt = `
+Grade prompt. Reply JSON only: {"S":score 0-100,"F":[codes]}. 
+Weights LEN15 CLR20 SPC20 VAG15 DUP15 VAR15. 
+Start 100, subtract weight for each unmet rule: 
+LEN concision 50-250 chars; 
+CLR explicit verb; 
+SPC audience/format/context; 
+VAG no fuzzy words; 
+DUP no repeats; 
+VAR varied wording. 
+List failed codes in F, none else. No extra text.`;

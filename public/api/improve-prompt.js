@@ -54,8 +54,8 @@ function validateExtensionRequest(body) {
   }
   
   // Check character limit
-  if (originalPrompt.length > 2000) {
-    return { valid: false, error: 'originalPrompt must be 2000 characters or less' };
+  if (originalPrompt.length > 8000) {
+    return { valid: false, error: 'originalPrompt must be 8000 characters or less' };
   }
   
   // Check category enum
@@ -154,7 +154,7 @@ async function handlePromptImprovement(originalPrompt, category, env) {
       { role: 'user', parts: [{ text: systemPrompt + "\n\n" + originalPrompt }] }
     ],
     generationConfig: {
-      maxOutputTokens: 500,
+      maxOutputTokens: 8192,
       temperature: 0.7,
       topK: 40,
       topP: 0.95,
@@ -166,7 +166,7 @@ async function handlePromptImprovement(originalPrompt, category, env) {
   // Call Gemini API
   let geminiResponse, geminiData;
   try {
-    geminiResponse = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite-preview-06-17:generateContent?key=${apiKey}`, {
+    geminiResponse = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${apiKey}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(geminiPayload)
@@ -177,6 +177,15 @@ async function handlePromptImprovement(originalPrompt, category, env) {
     console.error('[Worker] Gemini API request failed:', err);
     return addCors(new Response(JSON.stringify({ error: 'Failed to contact Gemini API' }), {
       status: 502,
+      headers: { 'Content-Type': 'application/json' }
+    }));
+  }
+  
+  // Handle Gemini MAX_TOKENS error
+  if (geminiData.candidates && geminiData.candidates[0] && geminiData.candidates[0].finishReason === 'MAX_TOKENS') {
+    console.error('[Worker] Gemini hit max tokens:', JSON.stringify(geminiData));
+    return addCors(new Response(JSON.stringify({ error: 'Gemini hit the maximum token limit. Try a shorter prompt or reduce complexity.' }), {
+      status: 500,
       headers: { 'Content-Type': 'application/json' }
     }));
   }
@@ -196,20 +205,27 @@ async function handlePromptImprovement(originalPrompt, category, env) {
   // Extract and parse the JSON from Gemini's response
   const geminiOutputText = geminiData.candidates[0].content.parts[0].text;
   let improvedPrompt;
-  try {
-    const parsedJson = JSON.parse(geminiOutputText);
+  const parsedJson = extractFirstJsonObject(geminiOutputText);
+  if (parsedJson && parsedJson.improvedPrompt) {
     improvedPrompt = parsedJson.improvedPrompt;
-
-    if (!improvedPrompt) {
-      throw new Error('Parsed JSON does not contain "improvedPrompt" key.');
-    }
-
-  } catch (err) {
-    console.error('[Worker] Failed to parse JSON from Gemini:', err, 'Raw text:', geminiOutputText);
-    return addCors(new Response(JSON.stringify({ 
+  } else {
+    return addCors(new Response(JSON.stringify({
       error: 'Failed to parse JSON response from AI model.',
       details: geminiOutputText
     }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' }
+    }));
+  }
+  // Validate improvedPrompt
+  if (typeof improvedPrompt !== 'string' || improvedPrompt.trim().length === 0) {
+    return addCors(new Response(JSON.stringify({ error: 'Gemini returned an empty improved prompt.' }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' }
+    }));
+  }
+  if (improvedPrompt.length > 10000) {
+    return addCors(new Response(JSON.stringify({ error: 'Improved prompt is too long.' }), {
       status: 500,
       headers: { 'Content-Type': 'application/json' }
     }));
@@ -220,6 +236,52 @@ async function handlePromptImprovement(originalPrompt, category, env) {
     status: 200,
     headers: { 'Content-Type': 'application/json' }
   }));
+}
+
+// Utility: Extract first valid JSON object from a string
+function extractFirstJsonObject(str) {
+  if (!str) return null;
+  // Remove code block markers and trim
+  let cleaned = str.trim().replace(/^```(json)?/i, '').replace(/```$/, '').trim();
+  // Find the first {...} block
+  const match = cleaned.match(/\{[\s\S]*\}/);
+  if (match) {
+    try {
+      return JSON.parse(match[0]);
+    } catch (e) {
+      return null;
+    }
+  }
+  return null;
+}
+
+// Enhanced best-effort extraction for /api/evaluate
+function extractScoreAndFailsBestEffort(str) {
+  if (!str) return null;
+  // Remove code block markers and trim
+  let cleaned = str.trim().replace(/^```(json)?/i, '').replace(/```$/, '').trim();
+  // Try JSON parse first
+  try {
+    const obj = JSON.parse(cleaned.match(/\{[\s\S]*\}/)?.[0] || cleaned);
+    if (typeof obj.S === 'number' && Array.isArray(obj.F)) {
+      return { score: obj.S, fails: obj.F };
+    }
+  } catch (e) {}
+  // Regex for score (first number 0-100)
+  const scoreMatch = cleaned.match(/\b([0-9]{1,3})\b/);
+  let score = scoreMatch ? parseInt(scoreMatch[1], 10) : null;
+  if (score !== null && (score < 0 || score > 100)) score = null;
+  // Regex for fail codes (LEN, CLR, SPC, VAG, DUP, VAR)
+  const codeRegex = /"?(LEN|CLR|SPC|VAG|DUP|VAR)"?/g;
+  let fails = [];
+  let m;
+  while ((m = codeRegex.exec(cleaned))) {
+    fails.push(m[1]);
+  }
+  // Deduplicate
+  fails = [...new Set(fails)];
+  if (score !== null) return { score, fails };
+  return null;
 }
 
 export default {
@@ -328,28 +390,16 @@ export default {
       
       return response;
     }
-    
+
     // Handle website endpoint (/improve)
     if (url.pathname === '/improve') {
-      // Enable CORS for OPTIONS preflight
-      if (request.method === 'OPTIONS') {
-        return new Response(null, {
-          status: 204,
-          headers: {
-            'Access-Control-Allow-Origin': '*',
-            'Access-Control-Allow-Methods': 'POST, OPTIONS',
-            'Access-Control-Allow-Headers': 'Content-Type',
-          },
-        });
-      }
-      
       if (request.method !== 'POST') {
         return addCors(new Response(JSON.stringify({ error: 'Method not allowed' }), {
           status: 405,
           headers: { 'Content-Type': 'application/json' }
         }));
       }
-      
+
       let body;
       try {
         body = await request.json();
@@ -359,33 +409,108 @@ export default {
           headers: { 'Content-Type': 'application/json' }
         }));
       }
-      
-      const { prompt, category } = body;
-      if (!prompt || typeof prompt !== 'string') {
-        return addCors(new Response(JSON.stringify({ error: 'Prompt is required' }), {
+
+      const { originalPrompt, category } = body;
+      if (!originalPrompt || typeof originalPrompt !== 'string' || !category || typeof category !== 'string') {
+        return addCors(new Response(JSON.stringify({ error: 'originalPrompt and category are required.' }), {
           status: 400,
           headers: { 'Content-Type': 'application/json' }
         }));
       }
 
       // Call the unified handler
-      const response = await handlePromptImprovement(prompt, category, env);
-
-      // Update stats in background if the call was successful
-      if (response.ok) {
-        ctx.waitUntil((async () => {
-          try {
-            const today = new Date().toISOString().slice(0, 10);
-            const key = `statsDirect:${today}`;
-            const current = parseInt(await env.PROMPT_STATS_KV.get(key)) || 0;
-            await env.PROMPT_STATS_KV.put(key, (current + 1).toString());
-          } catch (e) {
-            console.error('[Worker] Failed to update website stats:', e);
-          }
-        })());
+      return await handlePromptImprovement(originalPrompt, category, env);
+    }
+    
+    // Handle prompt evaluation endpoint (/api/evaluate)
+    if (url.pathname === '/api/evaluate') {
+      if (request.method !== 'POST') {
+        return addCors(new Response(JSON.stringify({ error: 'Method not allowed' }), {
+          status: 405,
+          headers: { 'Content-Type': 'application/json' }
+        }));
       }
-      
-      return response;
+
+      let body;
+      try {
+        body = await request.json();
+      } catch (e) {
+        console.error('[Worker] Invalid JSON:', e);
+        return addCors(new Response(JSON.stringify({ error: 'Invalid JSON' }), {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' }
+        }));
+      }
+
+      const { prompt } = body;
+      if (!prompt || typeof prompt !== 'string' || prompt.trim().length === 0) {
+        return addCors(new Response(JSON.stringify({ error: 'Prompt is required and cannot be empty.' }), {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' }
+        }));
+      }
+      if (prompt.length > 8000) {
+        return addCors(new Response(JSON.stringify({ error: 'Prompt must be 8000 characters or less.' }), {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' }
+        }));
+      }
+
+      const { graderSystemPrompt } = await import('./promptRules.js');
+      const apiKey = env.GEMINI_API_KEY;
+
+      if (!apiKey) {
+        console.error('[Worker] GEMINI_API_KEY not configured');
+        return addCors(new Response(JSON.stringify({ error: 'API key not configured' }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' }
+        }));
+      }
+
+      const geminiPayload = {
+        contents: [{ role: 'user', parts: [{ text: graderSystemPrompt + "\n\n" + prompt }] }],
+        generationConfig: {
+          temperature: 0,
+          maxOutputTokens: 30,
+          response_mime_type: "application/json",
+        }
+      };
+
+      try {
+        const geminiResponse = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${apiKey}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(geminiPayload)
+        });
+
+        const geminiText = await geminiResponse.clone().text();
+
+        if (!geminiResponse.ok) {
+          console.error('[Worker] Gemini API responded with status:', geminiResponse.status, geminiText);
+          throw new Error(`Gemini API responded with status: ${geminiResponse.status}`);
+        }
+        
+        const geminiData = JSON.parse(geminiText);
+        let evaluation;
+        evaluation = extractScoreAndFailsBestEffort(geminiData.candidates[0].content.parts[0].text);
+        if (!evaluation) {
+          return addCors(new Response(JSON.stringify({ error: 'Could not extract score and fail codes from Gemini output.', details: geminiData.candidates[0].content.parts[0].text }), {
+            status: 500,
+            headers: { 'Content-Type': 'application/json' }
+          }));
+        }
+        return addCors(new Response(JSON.stringify(evaluation), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        }));
+
+      } catch (error) {
+        console.error('[Worker] /api/evaluate Error:', error);
+        return addCors(new Response(JSON.stringify({ error: 'Failed to evaluate prompt.' }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' }
+        }));
+      }
     }
     
     // Default response for unknown endpoints
