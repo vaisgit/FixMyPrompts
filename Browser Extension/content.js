@@ -15,6 +15,7 @@
   let scoreValueText = null;
   let actionBar = null;
   let observer = null;
+  let lastGradeRequestTime = 0;
 
   /**
    * Programmatically sets the value of an input/textarea and dispatches the
@@ -23,6 +24,17 @@
    * @param {string} value The value to set.
    */
   function setNativeValueAndDispatchEvents(element, value) {
+    // Perplexity/Lexical compatibility: contenteditable div with span[data-lexical-text="true"]
+    if (element.isContentEditable) {
+      const lexicalSpan = element.querySelector('span[data-lexical-text="true"]');
+      if (lexicalSpan) {
+        lexicalSpan.textContent = value;
+        // Dispatch input event on the outer div
+        const inputEvent = new Event('input', { bubbles: true, cancelable: true });
+        element.dispatchEvent(inputEvent);
+        return;
+      }
+    }
     // Get the property descriptor for 'value' to check for a native setter.
     const valueDescriptor = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element), 'value');
 
@@ -43,66 +55,6 @@
     events.forEach(event => element.dispatchEvent(event));
   }
 
-  /**
-   * Scores a prompt based on several dimensions like length, clarity, and specificity.
-   * @param {string} text The prompt text to score.
-   * @returns {{score: number, tips: string[]}} An object containing the score and improvement tips.
-   */
-  function scorePrompt(text) {
-    // Weights are the maximum points for each dimension
-    const weights = { length: 25, clarity: 15, specific: 15, vague: 15, dup: 10, variety: 20 };
-    // Penalties start at 0 and are subtracted from 100
-    const penalties = { length: 0, clarity: 0, specific: 0, vague: 0, dup: 0, variety: 0 };
-    const len = text.length;
-
-    // 1. Length penalty (mirrors original logic)
-    if (len < 50 || len > 250) {
-      if (len < 20 || len > 500) {
-        penalties.length = weights.length; // 0/25 points
-      } else {
-        penalties.length = Math.floor(weights.length / 2); // 12/25 points
-      }
-    }
-
-    // 2. Clarity penalty (mirrors original logic)
-    if (!/[?.]|\\b(?:explain|generate|compare|summarize|write|list)\\b/i.test(text)) {
-      penalties.clarity = weights.clarity;
-    }
-
-    // 3. Specificity penalty (mirrors original logic)
-    if (!/\\b(?:for|to a|to an|as a|as an|in the style of|json|table)\\b/i.test(text)) {
-      penalties.specific = weights.specific;
-    }
-
-    // 4. Vagueness penalty (mirrors original logic)
-    if (/\\b(?:good|nice|interesting|cool|beautiful)\\b/i.test(text)) {
-      penalties.vague = weights.vague;
-    }
-
-    // 5. Repetition penalty (mirrors original logic)
-    if (/\\b(\\w+)\\s+\\1\\b/i.test(text)) {
-      penalties.dup = weights.dup;
-    }
-
-    // 6. Variety penalty (mirrors original logic)
-    const tokens = text.toLowerCase().match(/\\b\\w+\\b/g) || [];
-    const uniqueTokens = new Set(tokens);
-    const varietyRatio = tokens.length > 0 ? uniqueTokens.size / tokens.length : 1;
-    if (varietyRatio < 0.8) {
-      if (varietyRatio < 0.5) {
-        penalties.variety = weights.variety; // 0/20 points
-      } else {
-        penalties.variety = Math.floor(weights.variety / 2); // 10/20 points
-      }
-    }
-    
-    // Calculate final score by subtracting penalties from 100
-    const totalPenalty = Object.values(penalties).reduce((sum, p) => sum + p, 0);
-    const score = Math.max(0, 100 - totalPenalty);
-
-    return { score, breakdown: penalties };
-  }
-
   // Debounce utility to limit how often a function is called.
   function debounce(func, wait) {
     let timeout;
@@ -115,8 +67,10 @@
   // Find the most likely main prompt input on the page.
   function findPromptTextarea() {
     const selectors = [
-      'textarea[name="prompt-textarea"]', // Specific selector for ChatGPT
-      'textarea[data-id="root"]',          // Old ChatGPT
+      'div[contenteditable="true"][id="prompt-textarea"]', // New ChatGPT contenteditable div
+      'div[contenteditable="true"][class*="ProseMirror"]', // ChatGPT ProseMirror editor
+      'textarea[name="prompt-textarea"]', // Old ChatGPT textarea (now hidden)
+      'textarea[data-id="root"]',          // Very old ChatGPT
       'textarea[placeholder*="Message"]',  // Common pattern
       'div[contenteditable="true"][aria-label*="prompt"]',
       'div[contenteditable="true"][aria-label*="message"]',
@@ -125,10 +79,21 @@
     ];
     for (const selector of selectors) {
       const el = document.querySelector(selector);
-      if (el && isElementVisible(el)) {
-        return el;
+      if (el) {
+        // For contenteditable divs, check if they're actually visible and usable
+        if (el.isContentEditable) {
+          const rect = el.getBoundingClientRect();
+          if (rect.width > 50 && rect.height > 20 && window.getComputedStyle(el).display !== 'none') {
+            console.log('[FMP] findPromptTextarea: found contenteditable div:', selector);
+            return el;
+          }
+        } else if (isElementVisible(el)) {
+          console.log('[FMP] findPromptTextarea: found textarea:', selector);
+          return el;
+        }
       }
     }
+    console.log('[FMP] findPromptTextarea: no suitable input found');
     return null;
   }
   
@@ -142,53 +107,101 @@
       rect.bottom <= (window.innerHeight || document.documentElement.clientHeight) &&
       rect.right <= (window.innerWidth || document.documentElement.clientWidth)
     );
-    // Also check that it has a reasonable size.
-    return isVisible && rect.width > 50 && rect.height > 20;
+    // Also check that it has a reasonable size and is not hidden.
+    return isVisible && rect.width > 50 && rect.height > 20 && window.getComputedStyle(el).display !== 'none';
   }
 
   // This function is called when the user types in the prompt textarea.
-  const onPromptInput = debounce(async (event) => {
-    const text = event.target.value || event.target.textContent || '';
-    
-    // If the score card is hidden (e.g., after a rewrite), show it again.
-    if (scoreCard && !scoreCard.classList.contains('visible')) {
-      scoreCard.classList.add('visible');
-    }
+  const onPromptInput = debounce(() => {
+    console.log('[FMP] onPromptInput triggered');
+    requestPromptGrade();
+  }, 1000);
 
-    if (text.trim() === '') {
-      updateScoreCard(null);
-      chrome.storage.local.remove('fmpCurrentPromptData');
+  function requestPromptGrade() {
+    const now = Date.now();
+    if (now - lastGradeRequestTime < 5000) {
+      // Throttled: it's been less than 5 seconds since the last request.
+      console.log('[FMP] requestPromptGrade: throttled, skipping');
       return;
     }
-    const { score, breakdown } = scorePrompt(text);
-    updateScoreCard(score);
-    chrome.storage.local.set({ fmpCurrentPromptData: { score, breakdown, text } });
-  }, 300);
+    lastGradeRequestTime = now;
 
-  const onPromptKeyUp = (event) => {
-    const text = event.target.value || event.target.textContent || '';
+    // Always get the latest input node
+    const latestInput = findPromptTextarea();
+    if (!latestInput) {
+      console.log('[FMP] requestPromptGrade: no promptTextarea found (latest)');
+      updateScoreCard(null);
+      return;
+    }
+    promptTextarea = latestInput;
+
+    let text = '';
+    if (promptTextarea.isContentEditable) {
+      const pTags = promptTextarea.querySelectorAll('p');
+      if (pTags.length > 0) {
+        text = Array.from(pTags).map(p => p.textContent).join('\n');
+      } else {
+        text = promptTextarea.textContent || '';
+      }
+      console.log('[FMP] requestPromptGrade: contenteditable text extraction, length =', text.length);
+    } else {
+      text = promptTextarea.value || promptTextarea.textContent || '';
+      console.log('[FMP] requestPromptGrade: textarea text extraction, length =', text.length);
+    }
+    console.log('[FMP] requestPromptGrade: text preview =', text.substring(0, 50));
     if (text.trim() === '') {
+      console.log('[FMP] requestPromptGrade: empty text, updating to null');
+      updateScoreCard(null);
+      return;
+    }
+    if (scoreCard) scoreCard.classList.add('is-loading');
+    console.log('[FMP] requestPromptGrade: sending GRADE_PROMPT message');
+    try {
+      chrome.runtime.sendMessage({
+        type: 'GRADE_PROMPT',
+        prompt: text
+      }, (response) => {
+        if (chrome.runtime.lastError) {
+          console.error('[FMP] requestPromptGrade: chrome.runtime.lastError =', chrome.runtime.lastError);
+        }
+      });
+    } catch (err) {
+      console.error('[FMP] requestPromptGrade: Extension context invalidated or messaging failed:', err);
       updateScoreCard(null);
     }
-  };
-  
-  // Updates the entire score card UI based on the new score.
-  function updateScoreCard(score) {
-    if (!scoreCard) return;
+  }
 
+  // Listen for score updates from the background script
+  chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+    console.log('[FMP] onMessage received:', request.type);
+    if (request.type === 'PROMPT_SCORE') {
+      if (scoreCard) scoreCard.classList.remove('is-loading');
+      console.log('[FMP] PROMPT_SCORE received:', request);
+      updateScoreCard(request);
+      // Also save the full data packet for the sidebar
+      chrome.storage.local.set({ fmpCurrentPromptData: request });
+    } else if (request.type === 'PROMPT_SCORE_ERROR') {
+      if (scoreCard) scoreCard.classList.remove('is-loading');
+      console.error('[FMP] PROMPT_SCORE_ERROR received:', request.error);
+    }
+  });
+
+  // Updates the entire score card UI based on the new score.
+  function updateScoreCard(data) {
+    if (!scoreCard) return;
+    const score = (data && typeof data.score === 'number') ? data.score : null;
     if (score === null) {
       scoreValueText.textContent = '-';
-      scoreValueText.className = ''; // Reset class
+      scoreValueText.className = '';
       actionBar.className = 'fmp-action-bar is-waiting';
       actionBar.innerHTML = 'Waiting for prompt...';
+      actionBar.disabled = true;
       setGauge(0, 'var(--fmp-score-color-base)');
       return;
     }
-
+    actionBar.disabled = false;
     scoreValueText.textContent = score;
     const percentage = score / 100;
-    
-    // Update gauge color and score text color via classes
     let gaugeColorVar;
     let scoreClass;
     if (score < 50) {
@@ -201,14 +214,11 @@
       gaugeColorVar = 'var(--fmp-score-color-good)';
       scoreClass = 'is-good';
     }
-    // Add a special class if the score is 3 digits to shrink the font
     if (score === 100) {
       scoreClass += ' is-triple-digit';
     }
     scoreValueText.className = scoreClass;
     setGauge(percentage, gaugeColorVar);
-
-    // Update action bar
     if (score < 90) {
       actionBar.className = 'fmp-action-bar is-warning';
       actionBar.textContent = 'Fix issues';
@@ -230,20 +240,39 @@
 
   // Attach event listeners to the identified prompt textarea.
   function attachToTextarea(textarea) {
-    if (!textarea) return;
+    if (!textarea) {
+      console.log('[FMP] attachToTextarea: no textarea provided');
+      return;
+    }
+    if (promptTextarea === textarea) {
+      // Already attached
+      return;
+    }
+    console.log('[FMP] attachToTextarea: attaching to textarea', textarea);
     promptTextarea = textarea;
+    textarea.removeEventListener('input', onPromptInput);
+    textarea.removeEventListener('change', onPromptInput);
+    textarea.removeEventListener('blur', onPromptInput);
     textarea.addEventListener('input', onPromptInput);
-    textarea.addEventListener('keyup', onPromptKeyUp);
-    onPromptInput({ target: textarea }); // Initial check
+    textarea.addEventListener('change', onPromptInput);
+    textarea.addEventListener('blur', onPromptInput);
+    console.log('[FMP] attachToTextarea: listeners attached');
+    setTimeout(() => {
+      onPromptInput({ target: textarea });
+    }, 100);
   }
 
   // Main initialization function for the content script.
   function initialize() {
+    console.log('[FMP] initialize: starting');
     createScoreCard();
     const textarea = findPromptTextarea();
     if (textarea) {
+      console.log('[FMP] initialize: textarea found, attaching');
       attachToTextarea(textarea);
-      scoreCard.classList.add('visible');
+      showScoreCard();
+    } else {
+      console.log('[FMP] initialize: no textarea found initially');
     }
     startObserver();
   }
@@ -254,22 +283,50 @@
     observer = new MutationObserver((mutations) => {
       const newTextarea = findPromptTextarea();
       if (newTextarea && newTextarea !== promptTextarea) {
+        console.log('[FMP] Observer: new textarea found, reattaching');
         attachToTextarea(newTextarea);
-        scoreCard.classList.add('visible');
+        // Only restore if previously visible and not minimized by user or rewrite
+        if (!isMinimised || (minimisationReason !== 'user' && minimisationReason !== 'rewrite')) {
+          showScoreCard();
+          console.log('[FMP] Observer: textarea found, scoreCard shown');
+        }
       } else if (!newTextarea && promptTextarea) {
+        console.log('[FMP] Observer: textarea lost, but keeping widget visible');
         promptTextarea = null;
-        scoreCard.classList.remove('visible');
+        // Do NOT minimize here. Just leave the widget as is.
+        console.log('[FMP] Observer: textarea missing, no minimization');
       }
     });
     observer.observe(document.body, { childList: true, subtree: true });
+    console.log('[FMP] Observer started');
   }
   
+  // At the top of the script, after the IIFE check:
+  if (window.__fixMyPromptsWidget) {
+    console.log('[FMP] Widget already present, skipping creation.');
+    return;
+  }
+  window.__fixMyPromptsWidget = true;
+
   // Create the floating score card element.
   function createScoreCard() {
-    if (document.getElementById('fixmyprompts-score-card')) return;
-    
+    // Only remove/recreate widget on full page reload, not on every DOM mutation
+    const existingCard = document.getElementById('fixmyprompts-score-card');
+    if (existingCard) {
+      existingCard.remove();
+      console.log('[FMP] createScoreCard: removed existing score card');
+    }
+    const existingMinBtn = document.getElementById('fmp-minimised-btn');
+    if (existingMinBtn) {
+      existingMinBtn.remove();
+      console.log('[FMP] createScoreCard: removed existing minimized button');
+    }
     scoreCard = document.createElement('div');
     scoreCard.id = 'fixmyprompts-score-card';
+    scoreCard.style.position = 'fixed';
+    scoreCard.style.bottom = '32px';
+    scoreCard.style.right = '32px';
+    scoreCard.style.zIndex = '999999';
     const logoUrl = chrome.runtime.getURL('logo.png');
     scoreCard.innerHTML = `
       <div class="fmp-card-header">
@@ -282,87 +339,139 @@
             <circle class="fmp-gauge-bg" cx="50" cy="50" r="40"></circle>
             <circle class="fmp-gauge-fg" id="fmp-gauge-fg" cx="50" cy="50" r="40"></circle>
           </svg>
+          <div class="fmp-spinner"></div>
           <div class="fmp-gauge-text">
             <span id="fmp-score-value">-</span>
             <span id="fmp-score-total">/100</span>
           </div>
         </div>
       </div>
-      <button class="fmp-action-bar" id="fmp-action-bar">Waiting for prompt...</button>
+      <div class="fmp-bottom-row" style="display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:8px;">
+        <button class="fmp-action-bar" id="fmp-action-bar" style="flex:1;max-width:180px;">Waiting for prompt...</button>
+        <button class="fmp-minimise-icon" title="Minimize this window" style="width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:none;border:none;padding:0;cursor:pointer;transition:box-shadow 0.15s, border 0.15s;"><svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 -960 960 960" width="24px" fill="#2563eb"><path d="M80-520v-80h144L52-772l56-56 172 172v-144h80v280H80Zm80 360q-33 0-56.5-23.5T80-240v-200h80v200h320v80H160Zm640-280v-280H440v-80h360q33 0 56.5 23.5T880-720v280h-80ZM560-160v-200h320v200H560Z"/></svg></button>
+      </div>
     `;
     document.body.appendChild(scoreCard);
-
+    // Reset donut animation if needed
+    const donut = scoreCard.querySelector('.fmp-gauge-fg');
+    if (donut) {
+      donut.style.animation = 'none';
+      donut.offsetHeight; // trigger reflow
+      donut.style.animation = '';
+      console.log('[FMP] createScoreCard: donut animation reset');
+    }
     // Cache elements
     scoreGaugeFg = scoreCard.querySelector('#fmp-gauge-fg');
     scoreValueText = scoreCard.querySelector('#fmp-score-value');
     actionBar = scoreCard.querySelector('#fmp-action-bar');
     actionBar.addEventListener('click', () => {
+      requestPromptGrade();
       document.dispatchEvent(new CustomEvent('fmp-open-sidebar'));
     });
-    
+    // Minimise icon logic
+    const minIcon = scoreCard.querySelector('.fmp-minimise-icon');
+    minIcon.title = 'Minimize this window';
+    minIcon.onmouseenter = () => {
+      minIcon.style.background = '#fff';
+      minIcon.style.border = '2px solid #2563eb';
+      minIcon.style.boxShadow = '0 2px 8px rgba(37,99,235,0.08)';
+    };
+    minIcon.onmouseleave = () => {
+      minIcon.style.background = 'none';
+      minIcon.style.border = 'none';
+      minIcon.style.boxShadow = 'none';
+    };
+    minIcon.onclick = () => minimiseScoreCard('user');
     // Set initial gauge state
     setGauge(0, 'var(--fmp-score-color-base)');
-
-    // Make the card draggable
-    makeDraggable(scoreCard);
   }
 
-  function makeDraggable(element) {
-    let isDragging = false;
-    let hasSetInitialPosition = false;
-    let xOffset = 0;
-    let yOffset = 0;
-    
-    // Use the whole card as the drag handle, but not the button
-    element.addEventListener('mousedown', (e) => {
-      // Ignore clicks on the action button
-      if (e.target.closest('.fmp-action-bar')) {
-        return;
-      }
-      e.preventDefault(); // Prevent text selection and other default actions
-      isDragging = true;
-      
-      // On first drag, switch from bottom/right to top/left positioning
-      if (!hasSetInitialPosition) {
-        const rect = element.getBoundingClientRect();
-        element.style.top = `${rect.top}px`;
-        element.style.left = `${rect.left}px`;
-        element.style.bottom = 'auto';
-        element.style.right = 'auto';
-        hasSetInitialPosition = true;
-      }
+  // --- Minimize logic state ---
+  let isMinimised = false;
+  let minimisedBtn = null;
+  let minimisationReason = null; // 'user', 'rewrite', or null
 
-      xOffset = e.clientX - element.offsetLeft;
-      yOffset = e.clientY - element.offsetTop;
-      
-      // Add listeners to the document to capture mouse movement everywhere
-      document.addEventListener('mousemove', onMouseMove);
-      document.addEventListener('mouseup', onMouseUp, { once: true }); // Remove after one fire
-    });
-
-    function onMouseMove(e) {
-      if (!isDragging) return;
-      // Use requestAnimationFrame to avoid layout thrashing
-      requestAnimationFrame(() => {
-        const x = e.clientX - xOffset;
-        const y = e.clientY - yOffset;
-        element.style.transform = `translate(${x - element.offsetLeft}px, ${y - element.offsetTop}px)`;
-      });
+  function showScoreCard() {
+    if (scoreCard) {
+      scoreCard.classList.add('visible');
+      if (minimisedBtn) minimisedBtn.style.display = 'none';
+      isMinimised = false;
+      minimisationReason = null;
+      console.log('[FMP] showScoreCard: scoreCard visible, minimisedBtn hidden');
     }
-
-    function onMouseUp() {
-      isDragging = false;
-      // To "land" the element, update top/left and reset transform
-      const currentTransform = new DOMMatrix(window.getComputedStyle(element).transform);
-      const newTop = element.offsetTop + currentTransform.m42;
-      const newLeft = element.offsetLeft + currentTransform.m41;
-      
-      element.style.top = `${newTop}px`;
-      element.style.left = `${newLeft}px`;
-      element.style.transform = '';
-      
-      document.removeEventListener('mousemove', onMouseMove);
+  }
+  function minimiseScoreCard(reason) {
+    if (scoreCard) scoreCard.classList.remove('visible');
+    if (!minimisedBtn) {
+      minimisedBtn = document.createElement('button');
+      minimisedBtn.id = 'fmp-minimised-btn';
+      minimisedBtn.style.position = 'fixed';
+      minimisedBtn.style.bottom = '32px';
+      minimisedBtn.style.right = '32px';
+      minimisedBtn.style.width = '48px';
+      minimisedBtn.style.height = '48px';
+      minimisedBtn.style.borderRadius = '50%';
+      minimisedBtn.style.background = '#fff';
+      minimisedBtn.style.border = '2.5px solid #2563eb';
+      minimisedBtn.style.boxShadow = '0 2px 8px rgba(37,99,235,0.08)';
+      minimisedBtn.style.display = 'flex';
+      minimisedBtn.style.alignItems = 'center';
+      minimisedBtn.style.justifyContent = 'center';
+      minimisedBtn.style.zIndex = '999999';
+      minimisedBtn.innerHTML = `<img src="${chrome.runtime.getURL('icon48.png')}" alt="FixMyPrompts" style="width:28px;height:28px;">`;
+      minimisedBtn.onclick = () => showScoreCard();
+      document.body.appendChild(minimisedBtn);
+      console.log('[FMP] minimiseScoreCard: minimisedBtn created and appended');
+    } else {
+      minimisedBtn.style.display = 'flex';
+      console.log('[FMP] minimiseScoreCard: minimisedBtn shown');
     }
+    isMinimised = true;
+    minimisationReason = reason || null;
+  }
+
+  // Patch: Always ensure minimisedBtn is visible if both widgets are missing after DOM changes
+  function ensureMinimisedBtnVisible() {
+    if (!document.getElementById('fixmyprompts-score-card') && (!minimisedBtn || !document.body.contains(minimisedBtn))) {
+      minimiseScoreCard();
+      console.log('[FMP] ensureMinimisedBtnVisible: fallback triggered');
+    }
+  }
+
+  // Add minimise icon to the score card
+  function addMinimiseIcon() {
+    if (!scoreCard) return;
+    if (scoreCard.querySelector('.fmp-minimise-icon')) return;
+    const minIcon = document.createElement('button');
+    minIcon.className = 'fmp-minimise-icon';
+    minIcon.title = 'Minimise';
+    minIcon.style.position = 'absolute';
+    minIcon.style.top = '12px';
+    minIcon.style.left = '12px';
+    minIcon.style.background = 'none';
+    minIcon.style.border = 'none';
+    minIcon.style.padding = '0';
+    minIcon.style.width = '32px';
+    minIcon.style.height = '32px';
+    minIcon.style.borderRadius = '50%';
+    minIcon.style.display = 'flex';
+    minIcon.style.alignItems = 'center';
+    minIcon.style.justifyContent = 'center';
+    minIcon.style.cursor = 'pointer';
+    minIcon.style.transition = 'box-shadow 0.15s, border 0.15s';
+    minIcon.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 -960 960 960" width="24px" fill="#2563eb"><path d="M80-520v-80h144L52-772l56-56 172 172v-144h80v280H80Zm80 360q-33 0-56.5-23.5T80-240v-200h80v200h320v80H160Zm640-280v-280H440v-80h360q33 0 56.5 23.5T880-720v280h-80ZM560-160v-200h320v200H560Z"/></svg>`;
+    minIcon.onmouseenter = () => {
+      minIcon.style.background = '#fff';
+      minIcon.style.border = '2px solid #2563eb';
+      minIcon.style.boxShadow = '0 2px 8px rgba(37,99,235,0.08)';
+    };
+    minIcon.onmouseleave = () => {
+      minIcon.style.background = 'none';
+      minIcon.style.border = 'none';
+      minIcon.style.boxShadow = 'none';
+    };
+    minIcon.onclick = () => minimiseScoreCard('user');
+    scoreCard.appendChild(minIcon);
   }
 
   // --- Popup/overlay logic remains the same below ---
@@ -493,6 +602,8 @@
       closeOverlay();
       showOverlay(originalPrefill);
     };
+    // Automatically minimize the score card after prompt is improved
+    minimiseScoreCard('rewrite');
   }
 
   // Clean up on navigation (for SPA sites)
@@ -549,12 +660,14 @@
             if (!data.improvedPrompt) {
               throw new Error('API response did not contain an improvedPrompt.');
             }
-            
             setNativeValueAndDispatchEvents(promptTextarea, data.improvedPrompt);
+            
+            // After a rewrite, immediately re-evaluate the new prompt.
+            requestPromptGrade();
             
             // Instead of re-scoring, hide the score card and show a success toast.
             if (scoreCard) {
-              scoreCard.classList.remove('visible');
+              minimiseScoreCard('rewrite');
             }
             showToast('✅ Your prompt is improved and ready to go!');
 

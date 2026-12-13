@@ -37,7 +37,7 @@
   transform: scale(0.95);
   opacity: 0;
   pointer-events: none;
-  cursor: move;
+  cursor: default !important;
   user-select: none;
 }
 
@@ -130,13 +130,23 @@
   color: var(--fmp-text-primary);
 }
 
+#fixmyprompts-score-card .fmp-bottom-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+
 #fixmyprompts-score-card .fmp-action-bar {
-  width: 100%;
-  padding: 0.6rem;
-  border-radius: 0.75rem;
-  border: 1px solid transparent;
+  flex: 1;
+  max-width: 180px;
+  height: 44px;
+  padding: 0 1rem;
+  border-radius: 999px;
+  border: 2.5px solid #e5e7eb;
   background: var(--fmp-score-color-base);
-  color: var(--fmp-text-primary); /* Force black color */
+  color: var(--fmp-text-primary);
   font-size: var(--fmp-font-size-action);
   font-weight: 600;
   display: flex;
@@ -145,12 +155,28 @@
   gap: 0.5rem;
   transition: background-color var(--fmp-transition-speed), color var(--fmp-transition-speed), border-color var(--fmp-transition-speed);
   cursor: pointer;
+  box-sizing: border-box;
 }
 
-#fixmyprompts-score-card .fmp-action-bar::before {
-  content: '';
-  display: none; /* Hide icon by default */
-  font-size: 1.1em;
+#fixmyprompts-score-card .fmp-minimise-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff;
+  border: 2.5px solid #2563eb;
+  box-shadow: 0 2px 8px rgba(37,99,235,0.08);
+  padding: 0;
+  cursor: pointer;
+  transition: box-shadow 0.15s, border 0.15s;
+  box-sizing: border-box;
+}
+
+#fixmyprompts-score-card .fmp-minimise-icon svg {
+  width: 24px;
+  height: 24px;
 }
 
 /* States for the action bar */
@@ -181,6 +207,33 @@
   display: inline-block;
   content: '👍';
 } 
+
+/* Loading Spinner */
+.fmp-spinner {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 50px;
+  height: 50px;
+  margin: -25px 0 0 -25px;
+  border: 5px solid rgba(0,0,0,0.1);
+  border-top-color: var(--fmp-score-color-ok);
+  border-radius: 50%;
+  animation: fmp-spin 1s linear infinite;
+  display: none; /* Hidden by default */
+}
+
+#fixmyprompts-score-card.is-loading .fmp-gauge-text {
+  opacity: 0.5;
+}
+
+#fixmyprompts-score-card.is-loading .fmp-spinner {
+  display: block;
+}
+
+@keyframes fmp-spin {
+  to { transform: rotate(360deg); }
+}
 
 /* Toast Notification for successful rewrite */
 #fmp-toast {

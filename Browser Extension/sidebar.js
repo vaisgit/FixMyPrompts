@@ -45,26 +45,10 @@ class FMP_Sidebar {
       }
     });
 
-    // Feedback
-    document.getElementById('fmp-sb-feedback-up').addEventListener('click', () => this.sendFeedback('up'));
-    document.getElementById('fmp-sb-feedback-down').addEventListener('click', () => this.sendFeedback('down'));
-    
     // Rewrite
     this.rewriteBtn.addEventListener('click', () => {
         document.dispatchEvent(new CustomEvent('fmp-rewrite-prompt'));
         this.close();
-    });
-  }
-
-  sendFeedback(value) {
-    chrome.storage.local.get('fmpCurrentPromptData', (data) => {
-        if (data.fmpCurrentPromptData) {
-            chrome.runtime.sendMessage({
-                type: 'FEEDBACK',
-                value: value,
-                score: data.fmpCurrentPromptData.score
-            });
-        }
     });
   }
 
@@ -95,8 +79,7 @@ class FMP_Sidebar {
   
   populate(data) {
     if (!data) return;
-    const { score, breakdown, text } = data;
-    const len = text ? text.length : 0;
+    const { score, fails, breakdown, reasons, prompt } = data;
 
     // Update gauge
     this.scoreValueEl.textContent = score;
@@ -105,48 +88,123 @@ class FMP_Sidebar {
     // Populate lists
     this.goodListEl.innerHTML = '';
     this.badListEl.innerHTML = '';
+    
+    // Clear existing reasons to avoid duplication
+    const reasonsContainer = document.getElementById('fmp-sb-reasons-container');
+    if (reasonsContainer) reasonsContainer.remove();
 
-    const dimensionMap = {
-        length: { 
-            title: "Length",
-            bad: `Your prompt is ${len} characters; models work best at 50-250. Trim fluff or add context as needed.`,
-            good: "Nice job keeping ${dimension} on point."
-        },
-        clarity: { 
-            title: "Clear action",
-            bad: "No decisive verb detected. Start with a verb: ‘Explain’, ‘Compare’, ‘Generate’.",
-            good: "Nice job keeping ${dimension} on point."
-        },
-        specific: { 
-            title: "Audience & format",
-            bad: "Audience / output style missing. Add: ‘for beginner investors, in a 5-point table’.",
-            good: "Nice job keeping ${dimension} on point."
-        },
-        vague: { 
-            title: "Avoid vagueness",
-            bad: "Contains fuzzy words like ‘good’. Replace with explicit traits: ‘cost-effective’, ‘three detailed steps’.",
-            good: "Nice job keeping ${dimension} on point."
-        },
-        dup: { 
-            title: "No repetition",
-            bad: "Repeated word detected (e.g. ‘very very’). Delete duplicates for clarity.",
-            good: "Nice job keeping ${dimension} on point."
-        },
-        variety: { 
-            title: "Word variety",
-            bad: "Same verb repeated. Swap in synonyms: evaluate, analyse, assess.",
-            good: "Nice job keeping ${dimension} on point."
-        }
+    // New compact grading: use fails array if present
+    const failTips = {
+      LEN: 'Length',
+      CLR: 'Clarity',
+      SPC: 'Specificity',
+      VAG: 'Vagueness',
+      DUP: 'Duplication',
+      VAR: 'Variety'
     };
-
-    for (const key in dimensionMap) {
-        const item = dimensionMap[key];
-        if (breakdown[key] > 0) {
-            // Scores are penalties, so > 0 is bad
-            this.badListEl.innerHTML += `<li><div class="fmp-item-title">❌ ${item.title}</div><div class="fmp-item-subtext">${item.bad}</div></li>`;
+    const passExplainers = {
+      LEN: 'Prompt has a suitable length without unnecessary filler',
+      CLR: 'Prompt has a clear instruction or question',
+      SPC: 'Prompt gives enough context and relevant details',
+      VAG: 'Prompt uses precise and concrete language',
+      DUP: 'Prompt is clean with no repetition or contradictions',
+      VAR: 'Prompt uses varied wording and structure'
+    };
+    const failExplainers = {
+      LEN: {
+        subtitle: 'Prompt is too long or filled with fluff',
+        badExample: 'Write a detailed, comprehensive guide covering this, that, and everything else under the sun.',
+        goodExample: 'Outline key steps to bake a cake.'
+      },
+      CLR: {
+        subtitle: 'Prompt is unclear or lacks a directive',
+        badExample: 'Help me with Python code.',
+        goodExample: 'Review this Python function for memory optimization.'
+      },
+      SPC: {
+        subtitle: 'Prompt is too vague or missing context',
+        badExample: 'Give me marketing tips.',
+        goodExample: 'List 5 growth marketing tactics for a B2B SaaS startup.'
+      },
+      VAG: {
+        subtitle: 'Prompt uses ambiguous terms',
+        badExample: 'Make it cool.',
+        goodExample: 'Adopt a formal and persuasive tone.'
+      },
+      DUP: {
+        subtitle: 'Prompt repeats or contradicts itself',
+        badExample: 'Explain AI, then describe AI again.',
+        goodExample: 'Explain AI and its key use cases.'
+      },
+      VAR: {
+        subtitle: 'Prompt is overly repetitive',
+        badExample: 'Translate text. Translate text.',
+        goodExample: 'Translate this paragraph into French.'
+      }
+    };
+    const allCodes = ['LEN','CLR','SPC','VAG','DUP','VAR'];
+    if (Array.isArray(fails)) {
+      const needsAttention = fails;
+      const lookingGood = allCodes.filter(code => !fails.includes(code));
+      lookingGood.forEach(code => {
+        this.goodListEl.innerHTML += `
+          <li>
+            <div class="fmp-item-title fmp-pass-title">✓ ${failTips[code]}</div>
+            <div class="fmp-item-explainer fmp-pass-explainer">${passExplainers[code]}</div>
+          </li>`;
+      });
+      needsAttention.forEach(code => {
+        const expl = failExplainers[code];
+        this.badListEl.innerHTML += `
+          <li class="fmp-fail-card">
+            <div class="fmp-item-title fmp-fail-title"><span class="fmp-fail-icon">❌</span> ${failTips[code].toUpperCase()}</div>
+            <div class="fmp-item-explainer fmp-fail-subtitle">${expl.subtitle}</div>
+            <div class="fmp-bad-label">Bad Example</div>
+            <div class="fmp-bad-bg fmp-bad-example">“${expl.badExample}”</div>
+            <div class="fmp-good-label">Improved Prompt</div>
+            <div class="fmp-good-example">“${expl.goodExample}”</div>
+          </li>`;
+      });
+    } else if (breakdown) {
+      // Old breakdown-based logic for backward compatibility
+      const dimensionMap = {
+        length:   { title: "Length" },
+        clarity:  { title: "Clear action" },
+        specific: { title: "Audience & format" },
+        vague:    { title: "Avoid vagueness" },
+        dup:      { title: "No repetition" },
+        variety:  { title: "Word variety" }
+      };
+      // Separate passed and failed criteria
+      const passed = [];
+      const failed = [];
+      for (const key in breakdown) {
+        if (breakdown[key] === 'pass') {
+          passed.push(dimensionMap[key].title);
         } else {
-            this.goodListEl.innerHTML += `<li><div class="fmp-item-title">✓ ${item.title}</div><div class="fmp-item-subtext">${item.good.replace('${dimension}', key)}</div></li>`;
+          failed.push(dimensionMap[key].title);
         }
+      }
+      // Populate "Looking good"
+      passed.forEach(title => {
+        this.goodListEl.innerHTML += `<li><div class="fmp-item-title">✓ ${title}</div></li>`;
+      });
+      // Populate "Needs attention"
+      failed.forEach(title => {
+        this.badListEl.innerHTML += `<li><div class="fmp-item-title">❌ ${title}</div></li>`;
+      });
+    }
+    // Add the "Reasons" section if there are any
+    if (reasons && reasons.length > 0) {
+      const reasonsHtml = `
+        <div id="fmp-sb-reasons-container">
+          <h3 class="fmp-sb-list-header">Key Reasons 💡</h3>
+          <ul id="fmp-sb-reasons-list" class="fmp-sb-list">
+            ${reasons.map(reason => `<li>${reason}</li>`).join('')}
+          </ul>
+        </div>
+      `;
+      this.badListEl.closest('#fmp-sb-bad-list-container').insertAdjacentHTML('afterend', reasonsHtml);
     }
 
     // Update buttons

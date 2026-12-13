@@ -1,49 +1,41 @@
 // background.js
-// Service worker for the Chrome extension.
-// Handles updating the action badge and forwarding feedback.
+let latestScoreData = {};
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-  if (request.type === 'PROMPT_SCORE' && sender.tab) {
-    const { score } = request;
-    const { tabId } = sender.tab;
-
-    // If the score is null, it means the textarea is empty.
-    if (score === null) {
-      chrome.action.setBadgeText({ text: '–', tabId });
-      chrome.action.setBadgeBackgroundColor({ color: '#9e9e9e', tabId });
-    } else {
-      // The score is a number, so update the badge text and color.
-      const text = String(Math.round(score));
-      let color;
-      if (score >= 75) {
-        color = '#2ecc71'; // Green
-      } else if (score >= 50) {
-        color = '#f39c12'; // Amber
-      } else {
-        color = '#e74c3c'; // Red
-      }
-      
-      chrome.action.setBadgeText({ text, tabId });
-      chrome.action.setBadgeBackgroundColor({ color, tabId });
-    }
-  } else if (request.type === 'FEEDBACK') {
-    // Fire-and-forget feedback call to the API
-    fetch('https://fixmyprompts.com/api/feedback', {
+  console.log('[FMP Background] Received message:', request.type);
+  
+  if (request.type === 'GRADE_PROMPT') {
+    console.log('[FMP Background] Grading prompt:', request.prompt.substring(0, 50) + '...');
+    
+    fetch('https://fixmyprompts.com/api/evaluate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        value: request.value,
-        score: request.score,
-        ts: new Date().toISOString()
-      })
-    }).catch(err => console.error('Feedback API call failed:', err));
+      body: JSON.stringify({ prompt: request.prompt })
+    })
+    .then(async response => {
+      console.log('[FMP Background] API response status:', response.status);
+      if (!response.ok) {
+        const text = await response.text();
+        console.error('[FMP Background] API error:', response.status, text);
+        // Only keep essential error handling
+        throw new Error('Network response was not ok: ' + response.status + ' ' + text);
+      }
+      return response.json();
+    })
+    .then(data => {
+      console.log('[FMP Background] API success, data:', data);
+      latestScoreData = { ...data, prompt: request.prompt };
+      chrome.tabs.sendMessage(sender.tab.id, { type: 'PROMPT_SCORE', ...latestScoreData });
+    })
+    .catch(error => {
+      console.error('[FMP Background] API failed:', error.message);
+      chrome.tabs.sendMessage(sender.tab.id, { type: 'PROMPT_SCORE_ERROR', error: error.message });
+    });
+    return true; 
   }
-  // Keep the message channel open for other potential async responses
+  if (request.type === 'GET_LATEST_SCORE') {
+    sendResponse(latestScoreData);
+    return true;
+  }
   return true;
-});
-
-// The install event is a good place for setting initial state,
-// but we don't have any for this extension.
-self.addEventListener('install', () => {
-  // No-op
 }); 

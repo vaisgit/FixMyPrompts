@@ -24,9 +24,7 @@
       "matches": [
         "https://chatgpt.com/*",
         "https://claude.ai/*",
-        "https://gemini.google.com/*",
-        "https://bard.google.com/*",
-        "https://www.perplexity.ai/*"
+        "https://gemini.google.com/*"
       ],
       "js": ["content.js", "sidebar.js"],
       "css": ["styles.css", "sidebar.css"]
@@ -37,7 +35,7 @@
   ],
   "web_accessible_resources": [
     {
-      "resources": ["sidebar.html", "logo.png"],
+      "resources": ["sidebar.html", "logo.png", "icon48.png"],
       "matches": ["<all_urls>"]
     }
   ],
