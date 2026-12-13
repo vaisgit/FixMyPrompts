@@ -55,7 +55,8 @@ const Index = () => {
     setShowResult(false);
 
     try {
-      const response = await fetch('/improve', {
+      const apiBase = import.meta.env.VITE_API_BASE_URL ?? '';
+      const response = await fetch(`${apiBase}/api/rewrite`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
