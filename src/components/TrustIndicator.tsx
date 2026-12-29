@@ -1,38 +1,10 @@
 
-import { CheckCircle, Globe, Timer, MessageCircle, ShieldCheck } from 'lucide-react';
-
 const TrustIndicator = () => {
-  const trustItems = [
-    { text: "We do not collect or store user prompts", icon: ShieldCheck },
-    { text: "500K+ prompts improved so far", icon: CheckCircle },
-    { text: "Used in 50+ countries", icon: Globe },
-    { text: "Based on real experts' feedback", icon: MessageCircle }
-  ];
-
   return (
-    <div className="flex justify-center overflow-hidden py-2">
-      <div className="flex animate-marquee whitespace-nowrap space-x-8">
-        {trustItems.map((item, index) => {
-          const IconComponent = item.icon;
-          return (
-            <div key={index} className="flex items-center space-x-2 text-slate-500">
-              <IconComponent className="w-3 h-3" />
-              <span className="text-xs font-medium">{item.text}</span>
-            </div>
-          );
-        })}
-        {/* Duplicate for seamless loop */}
-        {trustItems.map((item, index) => {
-          const IconComponent = item.icon;
-          return (
-            <div key={`duplicate-${index}`} className="flex items-center space-x-2 text-slate-500">
-              <IconComponent className="w-3 h-3" />
-              <span className="text-xs font-medium">{item.text}</span>
-            </div>
-          );
-        })}
-      </div>
-    </div>
+    <ul aria-label="FixMyPrompts reach" className="mt-4 flex list-none flex-wrap gap-x-5 gap-y-1 p-0 text-xs leading-5 text-slate-600 sm:mt-6 sm:text-sm">
+      <li><strong className="font-semibold text-slate-900">500K+</strong> prompts improved</li>
+      <li><strong className="font-semibold text-slate-900">50+</strong> countries</li>
+    </ul>
   );
 };
 
