@@ -39,7 +39,7 @@ export default function Index() {
         response = await fetch(`${import.meta.env.VITE_API_BASE_URL ?? ''}/api/rewrite`, { method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ originalPrompt: inputPrompt, category }) });
       } finally { window.clearTimeout(timeout); }
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(response.status === 429 ? 'Wait a minute, then try again.' : response.status >= 500 ? 'The prompt service is having trouble. Please try again shortly.' : data.error || 'Please edit the prompt and try again.');
+      if (!response.ok) throw new Error(data.error || (response.status === 429 ? 'The AI request quota is exhausted. Please try again later.' : response.status >= 500 ? 'The prompt service is having trouble. Please try again shortly.' : 'Please edit the prompt and try again.'));
       if (typeof data.improvedPrompt !== 'string' || !data.improvedPrompt.trim()) throw new Error('The service returned an empty result. Please try again.');
       setImprovedPrompt(data.improvedPrompt);
       setFeedback(null);
@@ -78,6 +78,7 @@ export default function Index() {
           <label htmlFor="prompt-input" className="mb-1.5 block text-sm font-semibold">What do you want the AI to do?</label>
           <Textarea id="prompt-input" maxLength={8000} value={inputPrompt} onChange={e => setInputPrompt(e.target.value)} className="min-h-24 resize-y rounded-lg border-slate-300 bg-white text-base leading-6 focus-visible:ring-2 focus-visible:ring-primary sm:min-h-36 sm:leading-7" />
           <p className="mt-1.5 text-xs leading-4 text-slate-600 sm:text-sm">A sample request is ready. Edit it or improve it as written.</p>
+          <p className="mt-1 text-xs leading-4 text-slate-500">Prompts are kept for up to 30 days to monitor abuse and diagnose errors. Don’t enter sensitive information.</p>
           <div className="mt-4 flex flex-wrap items-center gap-2 sm:mt-5"><span className="text-sm font-medium text-slate-700">Task type <span className="font-normal text-slate-500">(optional)</span></span><select aria-label="Task type, optional" value={category} onChange={e => setCategory(e.target.value)} className="min-h-10 rounded-md border-0 bg-transparent px-1 text-sm font-semibold text-primary underline decoration-primary/40 underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{taskTypes.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></div>
           <Button type="submit" disabled={loading} className="mt-3 min-h-12 w-full rounded-lg bg-primary px-6 text-base font-semibold text-primary-foreground hover:bg-primary/90 sm:mt-5 sm:w-auto">{loading ? <><span aria-hidden="true" className="mr-3 h-4 w-4 animate-spin rounded-full border-b-2 border-white motion-reduce:animate-none" />Improving…</> : <><Sparkles aria-hidden="true" className="mr-2 h-5 w-5" />Improve my prompt · Free</>}</Button>
         </form>
