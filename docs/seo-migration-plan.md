@@ -39,6 +39,7 @@ Google recommends consistent canonical signals and sitemap URLs. A sitemap helps
 
 - The production Worker is separate from Pages and is not connected to GitHub. Prompt-audit code is committed, but production logging still needs a safe Worker deployment that preserves the write-only Gemini secret.
 - Staging Pages sends rewrite requests to the production Worker. Staging feedback now writes only to a separate staging D1 counter. Do not treat the staging prompt path as isolated until a separate Gemini key/project is configured.
+- The production privacy notice and root navigation are currently intercepted by the separate `fixmyprompts-policy` Worker. Once the new Pages build is serving the production hostname, remove that Worker’s `/` and `/privacy-policy*` routes so the React pages and shared layout serve those URLs directly. Verify the homepage, privacy, and contact routes immediately after that route change.
 - Search Console and GA4 traffic history were not available in this review. Keep established title terms until query data shows which product names have no meaningful baseline.
 - A deployment to the same domain and URL paths avoids the main URL migration risks, but a substantial copy/layout change can still change search relevance and click-through. There is no responsible way to promise that organic sessions will not fluctuate.
 - Keep all routes indexable only on production. The Cloudflare Access staging host currently returns an access screen to unauthenticated requests; confirm it stays protected and does not enter the production sitemap.
