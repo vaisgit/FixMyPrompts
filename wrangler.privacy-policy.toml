@@ -1,0 +1,7 @@
+name = "fixmyprompts-policy"
+main = "workers/privacy-policy.js"
+compatibility_date = "2026-12-29"
+routes = [
+  { pattern = "fixmyprompts.com/", zone_name = "fixmyprompts.com" },
+  { pattern = "fixmyprompts.com/privacy-policy*", zone_name = "fixmyprompts.com" }
+]

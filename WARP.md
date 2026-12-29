@@ -156,7 +156,7 @@ wrangler dev
 
 ### Vite Configuration
 - Dev server runs on port 8080, IPv6 host `::`
-- Uses `lovable-tagger` plugin in development mode
+- Uses React SWC plugin for fast refresh
 - SWC for React fast refresh
 
 ## Common Workflows
@@ -203,9 +203,8 @@ wrangler dev
 ## Deployment
 
 **Frontend**: 
-- Deployed via Lovable platform
-- URL: https://lovable.dev/projects/90e29bb4-a7b0-4c65-b593-115a51c2e3ff
-- Push to git triggers auto-deployment
+- Deployed as static assets (e.g., Cloudflare Pages)
+- Build: `npm run build` → upload `dist/`
 
 **Backend**:
 - Deploy: `wrangler deploy`

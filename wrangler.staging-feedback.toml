@@ -1,0 +1,9 @@
+name = "fixmyprompts-staging-feedback"
+main = "workers/staging-feedback.js"
+compatibility_date = "2026-12-29"
+workers_dev = true
+
+[[d1_databases]]
+binding = "STAGING_FEEDBACK_DB"
+database_name = "fixmyprompts_staging_feedback"
+database_id = "39542ae6-d87b-42a7-a0df-33686dd84e84"

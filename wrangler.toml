@@ -2,10 +2,17 @@
 name = "fixmyprompts"
 main = "public/api/improve-prompt.js"
 compatibility_date = "2024-06-01"
+routes = [
+  { pattern = "fixmyprompts.com/api/rewrite*", zone_name = "fixmyprompts.com" },
+  { pattern = "fixmyprompts.com/improve*", zone_name = "fixmyprompts.com" },
+  { pattern = "fixmyprompts.com/feedback*", zone_name = "fixmyprompts.com" },
+  { pattern = "fixmyprompts.com/api/evaluate*", zone_name = "fixmyprompts.com" }
+]
 
 # Set secrets like GEMINI_API_KEY using `wrangler secret put GEMINI_API_KEY`
 # Optional: Set EXTENSION_TOKEN for Chrome extension authentication
 # wrangler secret put EXTENSION_TOKEN
+# Set PROMPT_AUDIT_HMAC_KEY as a Worker secret for pseudonymous IP grouping.
 
 [observability]
 enabled = true
@@ -15,11 +22,24 @@ head_sampling_rate = 1
 binding = "PROMPT_STATS_KV"
 id = "5beb7030128b4778a00f99a9cf71e0e1"
 
+[[d1_databases]]
+binding = "PROMPT_AUDIT_DB"
+database_name = "fixmyprompts_prompt_audit"
+database_id = "dc0b4567-7645-4454-925f-c1326c2fe9e6"
+
+[triggers]
+crons = ["0 * * * *"]
+
 [durable_objects]
 bindings = [
-  { name = "PROMPTS_FEEDBACK", class_name = "PromptsFeedback" }
+  { name = "PROMPTS_FEEDBACK", class_name = "PromptsFeedback" },
+  { name = "PROMPT_RATE_LIMITER", class_name = "PromptRateLimiter" }
 ]
 
 [[migrations]]
 tag = "v3"
-new_sqlite_classes = [ "PromptsFeedback" ] 
+new_sqlite_classes = [ "PromptsFeedback" ]
+
+[[migrations]]
+tag = "v4"
+new_sqlite_classes = [ "PromptRateLimiter" ]

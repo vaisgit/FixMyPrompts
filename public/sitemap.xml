@@ -15,14 +15,4 @@
     <priority>0.7</priority>
     <changefreq>monthly</changefreq>
   </url>
-  <url>
-    <loc>https://fixmyprompts.com/blog</loc>
-    <priority>0.6</priority>
-    <changefreq>monthly</changefreq>
-  </url>
-  <url>
-    <loc>https://fixmyprompts.com/improve</loc>
-    <priority>0.9</priority>
-    <changefreq>daily</changefreq>
-  </url>
-</urlset> 
+</urlset>

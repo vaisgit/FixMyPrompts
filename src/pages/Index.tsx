@@ -1,358 +1,104 @@
-import { useState, useRef } from 'react';
-import { Copy, Sparkles, Info, RotateCcw, Check, SlidersHorizontal, Timer, Zap, ThumbsUp, ThumbsDown } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { useRef, useState } from 'react';
+import { Check, Copy, Sparkles, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { Card, CardContent } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { toast } from '@/hooks/use-toast';
+import SiteLayout, { usePageMetadata } from '@/components/SiteLayout';
 import TrustIndicator from '@/components/TrustIndicator';
 
-const Index = () => {
-  const [inputPrompt, setInputPrompt] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('General');
+const taskTypes = [
+  { label: 'General', value: 'General' },
+  { label: 'Writing', value: 'Creative Writing' },
+  { label: 'Research', value: 'Research' },
+  { label: 'Problem solving', value: 'Problem Solving' },
+  { label: 'Image generation', value: 'Image Generation' },
+];
+const starter = 'Write a sales pitch for a project management app.';
+
+export default function Index() {
+  usePageMetadata({
+    title: 'FixMyPrompts: AI Prompt Improvement Tool & Optimizer for Gemini, ChatGPT, Claude, Midjourney & More',
+    description: 'Turn a rough idea into a clearer AI prompt for writing, research, problem solving, or image generation. Free to try.',
+    path: '/',
+  });
+  const [inputPrompt, setInputPrompt] = useState(starter);
+  const [category, setCategory] = useState('General');
   const [improvedPrompt, setImprovedPrompt] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-  const [showResult, setShowResult] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
-  const resultRef = useRef<HTMLDivElement>(null);
-  const [feedbackState, setFeedbackState] = useState<{ [promptId: string]: 'liked' | 'disliked' | null }>({});
+  const [feedback, setFeedback] = useState<boolean | null>(null);
+  const [feedbackPending, setFeedbackPending] = useState(false);
+  const resultRef = useRef<HTMLElement>(null);
 
-  const categories = [
-    'General',
-    'Creative Writing', 
-    'Research',
-    'Problem Solving',
-    'Image Gen'
-  ];
-
-  const exampleCards = [
-    {
-      before: "Write about dogs",
-      after: "Write a 500-word informative article about dog breeds, focusing on temperament differences, care requirements, and suitability for different family types. Include specific examples and practical advice for potential dog owners."
-    },
-    {
-      before: "Help me with my business",
-      after: "Act as a business consultant and provide a comprehensive analysis of my small e-commerce startup. Include actionable strategies for customer acquisition, revenue optimization, and competitive positioning in the online retail space."
-    },
-    {
-      before: "Make an image of a sunset",
-      after: "Create a photorealistic image of a golden hour sunset over a calm ocean, with warm orange and pink hues reflecting on the water, silhouetted palm trees in the foreground, and dramatic clouds in the sky. Shot with a wide-angle lens, high resolution, professional photography style."
-    }
-  ];
-
-  const handleSubmit = async () => {
+  const improve = async (event: React.FormEvent) => {
+    event.preventDefault();
     if (!inputPrompt.trim()) {
-      toast({
-        title: "Please enter a prompt",
-        description: "We need something to work with!",
-        variant: "destructive"
-      });
+      toast({ title: 'Write what you want the AI to do', description: 'A rough sentence is enough.', variant: 'destructive' });
       return;
     }
-
-    setIsLoading(true);
-    setShowResult(false);
-
+    setLoading(true);
+    setImprovedPrompt('');
     try {
-      const response = await fetch('/improve', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          prompt: inputPrompt,
-          category: selectedCategory
-        })
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to improve prompt');
-      }
-
-      const data = await response.json();
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 45000);
+      let response: Response;
+      try {
+        response = await fetch(`${import.meta.env.VITE_API_BASE_URL ?? ''}/api/rewrite`, { method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ originalPrompt: inputPrompt, category }) });
+      } finally { window.clearTimeout(timeout); }
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || (response.status === 429 ? 'The AI request quota is exhausted. Please try again later.' : response.status >= 500 ? 'The prompt service is having trouble. Please try again shortly.' : 'Please edit the prompt and try again.'));
+      if (typeof data.improvedPrompt !== 'string' || !data.improvedPrompt.trim()) throw new Error('The service returned an empty result. Please try again.');
       setImprovedPrompt(data.improvedPrompt);
-      setShowResult(true);
-      
-      setTimeout(() => {
-        resultRef.current?.scrollIntoView({ 
-          behavior: 'smooth',
-          block: 'start'
-        });
-      }, 100);
-
+      setFeedback(null);
+      window.setTimeout(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
     } catch (error) {
-      console.error('Error improving prompt:', error);
-      toast({
-        title: "Something went wrong",
-        description: "Please try again in a moment.",
-        variant: "destructive"
-      });
-    } finally {
-      setIsLoading(false);
-    }
+      toast({ title: 'Couldn’t improve the prompt', description: error instanceof DOMException && error.name === 'AbortError' ? 'The request took too long. Please try again.' : error instanceof Error ? error.message : 'Please try again in a moment.', variant: 'destructive' });
+    } finally { setLoading(false); }
   };
 
-  const handleCopy = async () => {
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(improvedPrompt); setCopied(true); window.setTimeout(() => setCopied(false), 1800); }
+    catch { toast({ title: 'Copy failed', description: 'Select the prompt and copy it manually.', variant: 'destructive' }); }
+  };
+
+  const sendFeedback = async (liked: boolean) => {
+    if (feedbackPending || feedback !== null) return;
+    setFeedbackPending(true);
     try {
-      await navigator.clipboard.writeText(improvedPrompt);
-      setCopied(true);
-      toast({
-        title: "Copied to clipboard!",
-        description: "Your improved prompt is ready to use."
-      });
-      setTimeout(() => setCopied(false), 2000);
-    } catch (error) {
-      toast({
-        title: "Copy failed",
-        description: "Please select and copy manually.",
-        variant: "destructive"
-      });
-    }
+      const response = await fetch(`${import.meta.env.VITE_FEEDBACK_API_URL ?? import.meta.env.VITE_API_BASE_URL ?? ''}/feedback`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ liked }) });
+      if (!response.ok) throw new Error();
+      setFeedback(liked);
+    } catch { toast({ title: 'Feedback couldn’t be sent', description: 'Your prompt still worked. Please try again later.', variant: 'destructive' }); }
+    finally { setFeedbackPending(false); }
   };
 
-  const handleRetry = () => {
-    handleSubmit();
-  };
-
-  const promptId = improvedPrompt ? btoa(unescape(encodeURIComponent(improvedPrompt))).slice(0, 16) : '';
-
-  const handleFeedback = async (liked: boolean) => {
-    if (!promptId || feedbackState[promptId]) return;
-    try {
-      await fetch('/feedback', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ promptId, liked }),
-      });
-      setFeedbackState((prev) => ({ ...prev, [promptId]: liked ? 'liked' : 'disliked' }));
-    } catch (e) {
-      toast({ title: 'Feedback failed', description: 'Please try again later.', variant: 'destructive' });
-    }
-  };
-
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50">
-      {/* Header */}
-      <header className="w-full pt-6 pb-3 sm:pt-8 sm:pb-4 px-4">
-        <div className="max-w-4xl mx-auto flex justify-center">
-          <img 
-            src="/lovable-uploads/385e0a65-e43e-4b8c-a807-16e2af5aacfd.png" 
-            alt="FixMyPrompts" 
-            className="h-14 object-contain"
-          />
+  return <SiteLayout>
+    <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-5 sm:px-8 sm:pb-8">
+      <section className="grid gap-3 py-4 sm:gap-8 sm:py-8 lg:grid-cols-[0.85fr_1.15fr] lg:items-start lg:gap-16 lg:py-10">
+        <div className="max-w-lg lg:pt-1">
+          <h1 className="font-serif text-[1.9rem] font-medium leading-[1.08] tracking-[-0.025em] sm:text-5xl">Turn a rough idea into a prompt you can use.</h1>
+          <p className="mt-2 max-w-md text-sm leading-5 text-slate-700 sm:mt-5 sm:text-lg sm:leading-7">Write what you want the AI to do. We’ll make your prompt clearer and easier to follow.</p>
+          <div className="mt-5 hidden border-l-2 border-primary pl-4 text-sm leading-6 text-slate-700 lg:block"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">A quick example</p><p className="mt-2"><span className="font-medium text-slate-900">Rough idea</span><br />“Write a sales pitch for a project management app.”</p><p className="mt-3"><span className="font-medium text-slate-900">Clearer prompt</span><br />“Write a 30-second spoken pitch for a project management app for small marketing teams. Lead with the problem of missed deadlines, explain one benefit without inventing product claims, and end with an invitation to book a demo. Use friendly, direct language.”</p></div>
+          <TrustIndicator />
         </div>
-      </header>
+        <form onSubmit={improve} className="rounded-xl border border-slate-200 bg-white p-4 shadow-[0_12px_32px_rgba(28,40,32,0.06)] sm:p-7">
+          <label htmlFor="prompt-input" className="mb-1.5 block text-sm font-semibold">What do you want the AI to do?</label>
+          <Textarea id="prompt-input" maxLength={8000} value={inputPrompt} onChange={e => setInputPrompt(e.target.value)} className="min-h-24 resize-y rounded-lg border-slate-300 bg-white text-base leading-6 focus-visible:ring-2 focus-visible:ring-primary sm:min-h-36 sm:leading-7" />
+          <div className="mt-4 flex flex-wrap items-center gap-2 sm:mt-5"><span className="text-sm font-medium text-slate-700">Task type <span className="font-normal text-slate-500">(optional)</span></span><select aria-label="Task type, optional" value={category} onChange={e => setCategory(e.target.value)} className="min-h-10 rounded-md border-0 bg-transparent px-1 text-sm font-semibold text-primary underline decoration-primary/40 underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{taskTypes.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></div>
+          <Button type="submit" disabled={loading} className="mt-3 min-h-12 w-full rounded-lg bg-primary px-6 text-base font-semibold text-primary-foreground hover:bg-primary/90 sm:mt-5 sm:w-auto">{loading ? <><span aria-hidden="true" className="mr-3 h-4 w-4 animate-spin rounded-full border-b-2 border-white motion-reduce:animate-none" />Improving…</> : <><Sparkles aria-hidden="true" className="mr-2 h-5 w-5" />Improve my prompt (Free)</>}</Button>
+        </form>
+        {!improvedPrompt && <aside aria-label="Prompt example" className="-mt-1 rounded-xl border border-slate-200/80 bg-white/70 px-4 py-3 text-sm leading-6 text-slate-700 lg:hidden">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Example</p>
+          <p className="mt-1"><span className="font-medium text-slate-900">Rough idea:</span> Write a sales pitch for a project management app.</p>
+          <p className="mt-2"><span className="font-medium text-slate-900">Clearer prompt:</span> Write a 30-second spoken pitch for a project management app for small marketing teams. Lead with the problem of missed deadlines, explain one benefit without inventing product claims, and end with an invitation to book a demo. Use friendly, direct language.</p>
+        </aside>}
+      </section>
 
-      {/* Main Content */}
-      <main className="max-w-4xl mx-auto px-4">
-        
-        {/* Hero Section */}
-        <section className="text-center mb-6 sm:mb-8">
-          <h3 className="text-lg sm:text-xl md:text-2xl font-bold text-slate-900 mb-3 sm:mb-4 leading-tight px-2">
-            Turn rough ideas into crystal clear AI prompts.
-          </h3>
-        </section>
-
-        {/* Tool Section */}
-        <section className="mb-8 sm:mb-12">
-          <div className="bg-white/70 backdrop-blur-sm rounded-3xl border border-white/40 p-4 sm:p-5 md:p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all duration-500">
-            
-            {/* Input Area */}
-            <div className="mb-4 sm:mb-5">
-              <Textarea
-                placeholder="Enter your rough prompt idea here... (e.g., 'Help me write about dogs' or 'Make a business plan')"
-                value={inputPrompt}
-                onChange={(e) => setInputPrompt(e.target.value)}
-                className="min-h-[100px] sm:min-h-[120px] text-sm sm:text-base resize-none border-0 bg-slate-50/50 focus:bg-white focus:border-blue-200 focus:ring-2 focus:ring-blue-100 rounded-2xl transition-all duration-300 placeholder:text-slate-400"
-              />
-            </div>
-
-            {/* Category Pills */}
-            <div className="mb-5 sm:mb-6">
-              <p className="text-xs sm:text-sm font-medium text-slate-700 mb-3">Category:</p>
-              <div className="flex flex-wrap gap-2">
-                {categories.map((category) => (
-                  <Badge
-                    key={category}
-                    variant={selectedCategory === category ? "default" : "outline"}
-                    className={`cursor-pointer px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm transition-all duration-300 hover:scale-105 rounded-full border-2 ${
-                      selectedCategory === category 
-                        ? 'bg-blue-600 hover:bg-blue-700 text-white shadow-lg border-blue-600' 
-                        : 'hover:bg-blue-50 hover:border-blue-300 border-slate-200 bg-white/50'
-                    }`}
-                    onClick={() => setSelectedCategory(category)}
-                  >
-                    {category}
-                  </Badge>
-                ))}
-              </div>
-            </div>
-
-            {/* CTA Button */}
-            <div className="text-center mb-4 sm:mb-5">
-              <Button
-                onClick={handleSubmit}
-                disabled={isLoading}
-                className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white px-6 sm:px-8 py-3 sm:py-4 text-base sm:text-lg font-semibold rounded-2xl shadow-lg hover:shadow-xl transition-all transform hover:scale-105 disabled:opacity-50 disabled:transform-none w-full sm:w-auto"
-              >
-                {isLoading ? (
-                  <>
-                    <div className="animate-spin rounded-full h-4 w-4 sm:h-5 sm:w-5 border-b-2 border-white mr-2 sm:mr-3"></div>
-                    Improving...
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 mr-2 sm:mr-3 animate-pulse" />
-                    Fix my prompt (It's free!)
-                  </>
-                )}
-              </Button>
-            </div>
-
-            {/* Trust Indicator */}
-            <TrustIndicator />
-          </div>
-        </section>
-
-        {/* Result Section */}
-        {showResult && (
-          <section ref={resultRef} className="mb-12 sm:mb-16 animate-fade-in">
-            <div className="bg-gradient-to-r from-green-50 to-blue-50 rounded-2xl border border-green-200/60 p-4 sm:p-6 md:p-8 shadow-sm">
-              <h3 className="text-lg sm:text-xl font-semibold text-slate-900 mb-4 flex items-center">
-                <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 mr-2 text-green-600" />
-                Your Improved Prompt
-              </h3>
-              <div className="bg-white rounded-xl p-3 sm:p-4 mb-4 border border-green-200/80">
-                <p className="text-sm sm:text-base text-slate-800 leading-relaxed whitespace-pre-wrap">
-                  {improvedPrompt}
-                </p>
-              </div>
-              <div className="flex flex-col sm:flex-row gap-3 justify-between items-center">
-                <div className="flex flex-col sm:flex-row gap-3 justify-center sm:justify-start w-full sm:w-auto">
-                  <Button
-                    onClick={handleCopy}
-                    variant="outline"
-                    className="border-green-300 hover:bg-green-50 rounded-lg"
-                  >
-                    {copied ? (
-                      <>
-                        <Check className="w-4 h-4 mr-2 text-green-600" />
-                        Copied!
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-4 h-4 mr-2" />
-                        Copy
-                      </>
-                    )}
-                  </Button>
-                  <Button
-                    onClick={handleRetry}
-                    variant="outline"
-                    disabled={isLoading}
-                    className="rounded-lg"
-                  >
-                    <RotateCcw className="w-4 h-4 mr-2" />
-                    Retry
-                  </Button>
-                </div>
-                <div className="flex flex-col items-end gap-1 w-full sm:w-auto">
-                  <span className="text-xs text-slate-500 mb-1">How did we do?</span>
-                  <div className="flex gap-2">
-                    <Button
-                      variant="outline"
-                      className={`rounded-lg flex items-center gap-2 ${feedbackState[promptId] === 'liked' ? 'border-blue-500 bg-blue-50 shadow' : ''}`}
-                      onClick={() => handleFeedback(true)}
-                      disabled={!!feedbackState[promptId]}
-                    >
-                      <ThumbsUp className="w-4 h-4" /> I love it
-                    </Button>
-                    <Button
-                      variant="outline"
-                      className={`rounded-lg flex items-center gap-2 ${feedbackState[promptId] === 'disliked' ? 'border-red-500 bg-red-50 shadow' : ''}`}
-                      onClick={() => handleFeedback(false)}
-                      disabled={!!feedbackState[promptId]}
-                    >
-                      <ThumbsDown className="w-4 h-4" /> Not good
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </section>
-        )}
-
-        {/* Examples Section */}
-        <section className="mb-12 sm:mb-16">
-          <h2 className="text-2xl sm:text-3xl font-bold text-center text-slate-900 mb-6 sm:mb-8">
-            See it in action
-          </h2>
-          <div className="grid gap-4 sm:gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {exampleCards.map((example, index) => (
-              <Card key={index} className="shadow-sm hover:shadow-md transition-shadow duration-300 border-slate-200/60 rounded-xl">
-                <CardContent className="p-4 sm:p-6">
-                  <div className="mb-4">
-                    <Badge variant="destructive" className="mb-2 text-xs rounded-full">BEFORE</Badge>
-                    <p className="text-slate-600 text-sm italic">"{example.before}"</p>
-                  </div>
-                  <div>
-                    <Badge variant="default" className="mb-2 text-xs bg-green-600 rounded-full">AFTER</Badge>
-                    <p className="text-slate-800 text-sm font-medium leading-relaxed">
-                      {example.after}
-                    </p>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </section>
-
-        {/* Benefits Section */}
-        <section className="mb-12 sm:mb-16">
-          <div className="bg-gradient-to-r from-blue-600 to-purple-600 text-white border-0 rounded-2xl p-6 sm:p-8">
-            <div className="grid gap-6 sm:gap-8 md:grid-cols-3 text-center">
-              <div className="space-y-3">
-                <div className="flex justify-center">
-                  <SlidersHorizontal className="w-8 h-8 sm:w-10 sm:h-10 text-blue-100" />
-                </div>
-                <h3 className="text-lg sm:text-xl font-bold">Structure</h3>
-                <p className="text-sm sm:text-base text-blue-100 leading-relaxed">Format your prompt the right way to get high-quality results instantly.</p>
-              </div>
-              <div className="space-y-3">
-                <div className="flex justify-center">
-                  <Timer className="w-8 h-8 sm:w-10 sm:h-10 text-blue-100" />
-                </div>
-                <h3 className="text-lg sm:text-xl font-bold">Speed</h3>
-                <p className="text-sm sm:text-base text-blue-100 leading-relaxed">Skip prompt trial-and-error and get to the answer faster.</p>
-              </div>
-              <div className="space-y-3">
-                <div className="flex justify-center">
-                  <Zap className="w-8 h-8 sm:w-10 sm:h-10 text-blue-100" />
-                </div>
-                <h3 className="text-lg sm:text-xl font-bold">Efficiency</h3>
-                <p className="text-sm sm:text-base text-blue-100 leading-relaxed">Make every token count — get more done without burning through credits.</p>
-              </div>
-            </div>
-          </div>
-        </section>
-      </main>
-
-      {/* Footer */}
-      <footer className="bg-slate-900 text-white py-8 sm:py-12">
-        <div className="max-w-4xl mx-auto px-4 text-center">
-          <div className="mb-4">
-            <Link to="/privacy-policy" className="text-slate-300 hover:text-white mx-3 sm:mx-4 transition-colors text-sm sm:text-base">Privacy Policy</Link>
-            <Link to="/contact" className="text-slate-300 hover:text-white mx-3 sm:mx-4 transition-colors text-sm sm:text-base">Contact</Link>
-            <Link to="/blog" className="text-slate-300 hover:text-white mx-3 sm:mx-4 transition-colors text-sm sm:text-base">Blog</Link>
-          </div>
-          <p className="text-slate-400 text-xs sm:text-sm">
-            Copyright 2025, FixMyPrompts.
-          </p>
-        </div>
-      </footer>
-    </div>
-  );
-};
-
-export default Index;
+      {improvedPrompt && <section ref={resultRef} aria-labelledby="result-heading" aria-live="polite" className="mb-10 scroll-mt-4 border-t-2 border-primary/30 pt-4 sm:mb-14 sm:pt-6">
+        <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-primary">Revised from your draft</p><h2 id="result-heading" className="mt-1 text-xl font-semibold">Your improved prompt</h2></div><Button type="button" onClick={copy} variant="outline" className="min-h-11 rounded-lg border-slate-300">{copied ? <><Check aria-hidden="true" className="mr-2 h-4 w-4" />Copied</> : <><Copy aria-hidden="true" className="mr-2 h-4 w-4" />Copy prompt</>}</Button></div>
+        <p className="mt-4 whitespace-pre-wrap rounded-lg border border-slate-200 bg-white p-4 text-base leading-7 sm:p-6">{improvedPrompt}</p>
+        <div className="mt-4 flex flex-wrap items-center gap-2"><span className="mr-2 text-sm text-slate-700">Did this get closer?</span><Button type="button" variant="outline" disabled={feedback !== null || feedbackPending} onClick={() => sendFeedback(true)} className="min-h-11">Yes</Button><Button type="button" variant="outline" disabled={feedback !== null || feedbackPending} onClick={() => sendFeedback(false)} className="min-h-11">Not quite</Button>{feedback !== null && <span role="status" className="text-sm text-slate-600">Thanks. That helps us improve the rewrite.</span>}</div>
+      </section>}
+    </main>
+  </SiteLayout>;
+}
