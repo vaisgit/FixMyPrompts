@@ -1,12 +1,11 @@
 import { useState, useRef } from 'react';
-import { Copy, Sparkles, Info, RotateCcw, Check, SlidersHorizontal, Timer, Zap, ThumbsUp, ThumbsDown } from 'lucide-react';
+import { Copy, Sparkles, RotateCcw, Check, ThumbsUp, ThumbsDown, SlidersHorizontal, Timer, Zap } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { toast } from '@/hooks/use-toast';
-import TrustIndicator from '@/components/TrustIndicator';
 
 const Index = () => {
   const [inputPrompt, setInputPrompt] = useState('');
@@ -43,11 +42,7 @@ const Index = () => {
 
   const handleSubmit = async () => {
     if (!inputPrompt.trim()) {
-      toast({
-        title: "Please enter a prompt",
-        description: "We need something to work with!",
-        variant: "destructive"
-      });
+      toast({ title: "Add a prompt first", description: "Write a rough idea and we’ll make it clearer.", variant: "destructive" });
       return;
     }
 
@@ -56,8 +51,11 @@ const Index = () => {
 
     try {
       const apiBase = import.meta.env.VITE_API_BASE_URL ?? '';
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 45000);
       const response = await fetch(`${apiBase}/api/rewrite`, {
         method: 'POST',
+        signal: controller.signal,
         headers: {
           'Content-Type': 'application/json',
         },
@@ -65,10 +63,13 @@ const Index = () => {
           originalPrompt: inputPrompt,
           category: selectedCategory === 'Image Gen' ? 'Image Generation' : selectedCategory
         })
-      });
+      }).finally(() => window.clearTimeout(timeout));
 
       if (!response.ok) {
-        throw new Error('Failed to improve prompt');
+        const errorData = await response.json().catch(() => ({}));
+        if (response.status === 429) throw new Error('Too many requests. Wait a minute and try again.');
+        if (response.status >= 500) throw new Error('The prompt service is having trouble. Please try again shortly.');
+        throw new Error(errorData.error || 'We could not use that prompt. Please check it and try again.');
       }
 
       const data = await response.json();
@@ -84,11 +85,7 @@ const Index = () => {
 
     } catch (error) {
       console.error('Error improving prompt:', error);
-      toast({
-        title: "Something went wrong",
-        description: "Please try again in a moment.",
-        variant: "destructive"
-      });
+      toast({ title: "Couldn’t improve the prompt", description: error instanceof DOMException && error.name === 'AbortError' ? "The request took too long. Please try again." : error instanceof Error ? error.message : "Please try again in a moment.", variant: "destructive" });
     } finally {
       setIsLoading(false);
     }
@@ -135,95 +132,87 @@ const Index = () => {
   return (
     <div className="min-h-screen bg-background">
       {/* Header */}
-      <header className="w-full pt-6 pb-3 sm:pt-8 sm:pb-4 px-4">
-        <div className="max-w-4xl mx-auto flex justify-center">
+      <header className="w-full px-5 py-5 sm:py-7">
+        <div className="mx-auto flex max-w-5xl items-center">
           <img 
             src="/fixmyprompts-logo.png" 
             alt="FixMyPrompts" 
-            className="h-14 object-contain"
+            className="h-10 object-contain"
           />
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="max-w-4xl mx-auto px-4">
+      <main className="mx-auto max-w-5xl px-5 pb-16">
         
         {/* Hero Section */}
-        <section className="text-center mb-6 sm:mb-8">
-          <h3 className="text-lg sm:text-xl md:text-2xl font-bold text-slate-900 mb-3 sm:mb-4 leading-tight px-2">
-            Turn rough ideas into crystal clear AI prompts.
-          </h3>
+        <section className="mb-7 max-w-2xl sm:mb-10">
+          <p className="mb-3 text-sm font-medium uppercase tracking-[0.12em] text-primary">A clearer starting point</p>
+          <h1 className="mb-4 max-w-xl text-4xl font-semibold leading-[1.08] tracking-tight text-slate-900 sm:text-5xl">
+            Make your next prompt easier to use.
+          </h1>
+          <p className="max-w-xl text-base leading-7 text-slate-600 sm:text-lg">Write the rough version. Get a more specific prompt you can copy into the AI tool you already use.</p>
         </section>
 
         {/* Tool Section */}
         <section className="mb-8 sm:mb-12">
-          <div className="bg-white/70 backdrop-blur-sm rounded-3xl border border-white/40 p-4 sm:p-5 md:p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all duration-500">
+          <div className="max-w-3xl border-y border-slate-200 bg-white py-5 sm:py-7">
             
             {/* Input Area */}
             <div className="mb-4 sm:mb-5">
+              <label htmlFor="prompt-input" className="mb-2 block text-sm font-semibold text-slate-800">Your rough prompt</label>
               <Textarea
-                placeholder="Enter your rough prompt idea here... (e.g., 'Help me write about dogs' or 'Make a business plan')"
+                id="prompt-input"
+                maxLength={8000}
+                placeholder="For example: Help me write a short email asking to reschedule a meeting."
                 value={inputPrompt}
                 onChange={(e) => setInputPrompt(e.target.value)}
-className="min-h-[100px] sm:min-h-[120px] text-sm sm:text-base resize-none border border-input bg-white/60 focus:bg-white focus:border-primary/30 focus:ring-2 focus:ring-primary/20 rounded-2xl transition-all duration-300 placeholder:text-slate-400"
+                className="min-h-36 resize-y rounded-lg border-slate-300 bg-white text-base leading-7 placeholder:text-slate-500 focus-visible:ring-2 focus-visible:ring-primary"
               />
+              <p className="mt-2 text-sm text-slate-600">Avoid entering passwords or sensitive personal information.</p>
             </div>
 
             {/* Category Pills */}
             <div className="mb-5 sm:mb-6">
-              <p className="text-xs sm:text-sm font-medium text-slate-700 mb-3">Category:</p>
-              <div className="flex flex-wrap gap-2">
-                {categories.map((category) => (
-                  <Badge
-                    key={category}
-                    variant={selectedCategory === category ? "default" : "outline"}
-                    className={`cursor-pointer px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm transition-all duration-300 hover:scale-105 rounded-full border-2 ${
-                      selectedCategory === category 
-? 'bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg border-primary' 
-                        : 'hover:bg-primary/10 hover:border-primary/30 border-slate-200 bg-white/50'
-                    }`}
-                    onClick={() => setSelectedCategory(category)}
-                  >
-                    {category}
-                  </Badge>
-                ))}
-              </div>
+              <label htmlFor="prompt-category" className="mb-2 block text-sm font-semibold text-slate-800">What are you making?</label>
+              <select id="prompt-category" value={selectedCategory} onChange={(event) => setSelectedCategory(event.target.value)} className="h-11 w-full max-w-sm rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                {categories.map((category) => <option key={category} value={category}>{category === 'Image Gen' ? 'Image generation prompt' : category}</option>)}
+              </select>
             </div>
 
             {/* CTA Button */}
-            <div className="text-center mb-4 sm:mb-5">
+            <div className="mb-2">
               <Button
                 onClick={handleSubmit}
                 disabled={isLoading}
-className="bg-primary hover:bg-primary/90 text-primary-foreground px-6 sm:px-8 py-3 sm:py-4 text-base sm:text-lg font-semibold rounded-2xl shadow-lg hover:shadow-xl transition-all transform hover:scale-105 disabled:opacity-50 disabled:transform-none w-full sm:w-auto"
+className="min-h-12 w-full rounded-lg bg-primary px-6 text-base font-semibold text-primary-foreground hover:bg-primary/90 sm:w-auto"
               >
                 {isLoading ? (
                   <>
-                    <div className="animate-spin rounded-full h-4 w-4 sm:h-5 sm:w-5 border-b-2 border-white mr-2 sm:mr-3"></div>
+                    <span aria-hidden="true" className="mr-3 h-4 w-4 animate-spin rounded-full border-b-2 border-white motion-reduce:animate-none"></span>
                     Improving...
                   </>
                 ) : (
                   <>
-                    <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 mr-2 sm:mr-3 animate-pulse" />
-                    Fix my prompt (It's free!)
+                    <Sparkles aria-hidden="true" className="mr-2 h-5 w-5" />
+                    Improve prompt
                   </>
                 )}
               </Button>
             </div>
 
-            {/* Trust Indicator */}
-            <TrustIndicator />
+            <p className="mt-4 text-sm text-slate-600">No account needed. Review the result before you use it.</p>
           </div>
         </section>
 
         {/* Result Section */}
         {showResult && (
-          <section ref={resultRef} className="mb-12 sm:mb-16 animate-fade-in">
+          <section ref={resultRef} aria-labelledby="result-heading" className="mb-12 scroll-mt-6 sm:mb-16">
 <div className="bg-primary/5 rounded-2xl border border-primary/20 p-4 sm:p-6 md:p-8 shadow-sm">
-              <h3 className="text-lg sm:text-xl font-semibold text-slate-900 mb-4 flex items-center">
+              <h2 id="result-heading" className="text-lg sm:text-xl font-semibold text-slate-900 mb-4 flex items-center">
 <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 mr-2 text-primary" />
-                Your Improved Prompt
-              </h3>
+                Your improved prompt
+              </h2>
 <div className="bg-white rounded-xl p-3 sm:p-4 mb-4 border border-primary/30">
                 <p className="text-sm sm:text-base text-slate-800 leading-relaxed whitespace-pre-wrap">
                   {improvedPrompt}
@@ -345,10 +334,9 @@ className={`rounded-lg flex items-center gap-2 ${feedbackState[promptId] === 'li
           <div className="mb-4">
             <Link to="/privacy-policy" className="text-slate-300 hover:text-white mx-3 sm:mx-4 transition-colors text-sm sm:text-base">Privacy Policy</Link>
             <Link to="/contact" className="text-slate-300 hover:text-white mx-3 sm:mx-4 transition-colors text-sm sm:text-base">Contact</Link>
-            <Link to="/blog" className="text-slate-300 hover:text-white mx-3 sm:mx-4 transition-colors text-sm sm:text-base">Blog</Link>
           </div>
           <p className="text-slate-400 text-xs sm:text-sm">
-            Copyright 2025, FixMyPrompts.
+            © {new Date().getFullYear()} FixMyPrompts
           </p>
         </div>
       </footer>
