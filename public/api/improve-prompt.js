@@ -78,6 +78,45 @@ function checkAuth(request, env) {
   return authHeader === `Bearer ${token}`;
 }
 
+async function storePromptSubmission(env, request, originalPrompt, category, responseStatus) {
+  if (!env.PROMPT_AUDIT_DB) return;
+
+  const ip = request.headers.get('CF-Connecting-IP');
+  let clientIpHash = null;
+  if (ip && env.PROMPT_AUDIT_HMAC_KEY) {
+    const key = await crypto.subtle.importKey(
+      'raw',
+      new TextEncoder().encode(env.PROMPT_AUDIT_HMAC_KEY),
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['sign'],
+    );
+    const digest = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(ip));
+    clientIpHash = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+
+  await env.PROMPT_AUDIT_DB.prepare(`
+    INSERT INTO prompt_submissions (
+      id, created_at, route, model, category, prompt_text, prompt_length,
+      client_ip_hash, user_agent, origin, referer, verified_bot_category, response_status
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).bind(
+    crypto.randomUUID(),
+    new Date().toISOString(),
+    new URL(request.url).pathname,
+    'gemini-2.5-flash-lite',
+    category,
+    originalPrompt,
+    originalPrompt.length,
+    clientIpHash,
+    (request.headers.get('User-Agent') || '').slice(0, 512) || null,
+    request.headers.get('Origin'),
+    (request.headers.get('Referer') || '').slice(0, 1024) || null,
+    request.cf?.verifiedBotCategory || null,
+    responseStatus,
+  ).run();
+}
+
 export class PromptsFeedback {
   constructor(state, env) {
     this.state = state;
@@ -183,7 +222,7 @@ async function handlePromptImprovement(originalPrompt, category, env) {
   
   // Handle Gemini MAX_TOKENS error
   if (geminiData.candidates && geminiData.candidates[0] && geminiData.candidates[0].finishReason === 'MAX_TOKENS') {
-    console.error('[Worker] Gemini hit max tokens:', JSON.stringify(geminiData));
+    console.error('[Worker] Gemini hit max tokens', { model: 'gemini-2.5-flash-lite', finishReason: 'MAX_TOKENS' });
     return addCors(new Response(JSON.stringify({ error: 'Gemini hit the maximum token limit. Try a shorter prompt or reduce complexity.' }), {
       status: 500,
       headers: { 'Content-Type': 'application/json' }
@@ -192,12 +231,22 @@ async function handlePromptImprovement(originalPrompt, category, env) {
   
   // Handle Gemini API errors
   if (!geminiResponse.ok || !geminiData.candidates?.[0]?.content?.parts?.[0]?.text) {
-    console.error('[Worker] Gemini API error:', JSON.stringify(geminiData));
-    return addCors(new Response(JSON.stringify({ 
-      error: 'Gemini API error',
-      details: geminiData.error || 'Unknown error'
+    const providerError = geminiData.error || {};
+    const quotaMetric = providerError.details?.flatMap(detail => detail.violations || []).find(violation => violation.quotaMetric)?.quotaMetric || null;
+    console.error('[Worker] Gemini API error', {
+      model: 'gemini-2.5-flash-lite',
+      upstreamStatus: geminiResponse.status,
+      providerCode: providerError.code || null,
+      providerStatus: providerError.status || null,
+      quotaMetric,
+    });
+    const isQuotaError = geminiResponse.status === 429;
+    return addCors(new Response(JSON.stringify({
+      error: isQuotaError
+        ? 'The shared AI request quota is exhausted. Please try again later.'
+        : 'The AI service could not complete the request. Please try again shortly.'
     }), {
-      status: 500,
+      status: isQuotaError ? 429 : 502,
       headers: { 'Content-Type': 'application/json' }
     }));
   }
@@ -210,8 +259,7 @@ async function handlePromptImprovement(originalPrompt, category, env) {
     improvedPrompt = parsedJson.improvedPrompt;
   } else {
     return addCors(new Response(JSON.stringify({
-      error: 'Failed to parse JSON response from AI model.',
-      details: geminiOutputText
+      error: 'Failed to parse JSON response from AI model.'
     }), {
       status: 500,
       headers: { 'Content-Type': 'application/json' }
@@ -287,6 +335,7 @@ function extractScoreAndFailsBestEffort(str) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+
     
     // Handle feedback endpoints (existing functionality)
     if (url.pathname === '/feedback' && (request.method === 'POST' || request.method === 'GET')) {
@@ -373,6 +422,9 @@ export default {
       
       // Call the unified handler
       const response = await handlePromptImprovement(originalPrompt, category, env);
+      ctx.waitUntil(storePromptSubmission(env, request, originalPrompt, category, response.status).catch(() => {
+        console.error('[Worker] Prompt audit write failed');
+      }));
 
       // Update stats in background if the call was successful
       if (response.ok) {
@@ -419,7 +471,11 @@ export default {
       }
 
       // Call the unified handler
-      return await handlePromptImprovement(originalPrompt, category, env);
+      const response = await handlePromptImprovement(originalPrompt, category, env);
+      ctx.waitUntil(storePromptSubmission(env, request, originalPrompt, category, response.status).catch(() => {
+        console.error('[Worker] Prompt audit write failed');
+      }));
+      return response;
     }
     
     // Handle prompt evaluation endpoint (/api/evaluate)
@@ -486,7 +542,18 @@ export default {
         const geminiText = await geminiResponse.clone().text();
 
         if (!geminiResponse.ok) {
-          console.error('[Worker] Gemini API responded with status:', geminiResponse.status, geminiText);
+          let providerError = {};
+          try {
+            providerError = JSON.parse(geminiText).error || {};
+          } catch {}
+          const quotaMetric = providerError.details?.flatMap(detail => detail.violations || []).find(violation => violation.quotaMetric)?.quotaMetric || null;
+          console.error('[Worker] Gemini API error', {
+            model: 'gemini-2.5-flash-lite',
+            upstreamStatus: geminiResponse.status,
+            providerCode: providerError.code || null,
+            providerStatus: providerError.status || null,
+            quotaMetric,
+          });
           throw new Error(`Gemini API responded with status: ${geminiResponse.status}`);
         }
         
@@ -494,11 +561,17 @@ export default {
         let evaluation;
         evaluation = extractScoreAndFailsBestEffort(geminiData.candidates[0].content.parts[0].text);
         if (!evaluation) {
-          return addCors(new Response(JSON.stringify({ error: 'Could not extract score and fail codes from Gemini output.', details: geminiData.candidates[0].content.parts[0].text }), {
+          ctx.waitUntil(storePromptSubmission(env, request, prompt, 'Prompt Evaluation', 500).catch(() => {
+            console.error('[Worker] Prompt audit write failed');
+          }));
+          return addCors(new Response(JSON.stringify({ error: 'Could not extract score and fail codes from Gemini output.' }), {
             status: 500,
             headers: { 'Content-Type': 'application/json' }
           }));
         }
+        ctx.waitUntil(storePromptSubmission(env, request, prompt, 'Prompt Evaluation', 200).catch(() => {
+          console.error('[Worker] Prompt audit write failed');
+        }));
         return addCors(new Response(JSON.stringify(evaluation), {
           status: 200,
           headers: { 'Content-Type': 'application/json' }
@@ -506,6 +579,9 @@ export default {
 
       } catch (error) {
         console.error('[Worker] /api/evaluate Error:', error);
+        ctx.waitUntil(storePromptSubmission(env, request, prompt, 'Prompt Evaluation', 500).catch(() => {
+          console.error('[Worker] Prompt audit write failed');
+        }));
         return addCors(new Response(JSON.stringify({ error: 'Failed to evaluate prompt.' }), {
           status: 500,
           headers: { 'Content-Type': 'application/json' }
@@ -518,5 +594,15 @@ export default {
       status: 404,
       headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
     });
-  }
+  },
+  async scheduled(_event, env) {
+    if (!env.PROMPT_AUDIT_DB) return;
+    try {
+      await env.PROMPT_AUDIT_DB.prepare(
+        "DELETE FROM prompt_submissions WHERE datetime(created_at) < datetime('now', '-30 days')",
+      ).run();
+    } catch {
+      console.error('[Worker] Prompt audit retention cleanup failed');
+    }
+  },
 };
