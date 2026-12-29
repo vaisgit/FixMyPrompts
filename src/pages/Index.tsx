@@ -157,28 +157,52 @@ export default function Index() {
         </form>
 
         {improvedPrompt ? (
-          <section aria-labelledby="result-heading" className="mt-6 border-t border-[#c9d1c6] pt-4 sm:mt-8 sm:pt-5">
-            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-              <h2 ref={resultHeadingRef} id="result-heading" tabIndex={-1} className="scroll-mt-4 text-lg font-semibold">
-                Improved prompt
-              </h2>
-              <Button type="button" onClick={copy} variant="outline" className="min-h-11 rounded-lg border-[#788578] bg-transparent hover:bg-[#edf1e9] hover:text-[#202820]">
-                {copied ? <Check aria-hidden="true" className="mr-2 h-4 w-4" /> : <Copy aria-hidden="true" className="mr-2 h-4 w-4" />}
-                {copied ? 'Copied' : 'Copy prompt'}
-              </Button>
-              <span role="status" className="sr-only">{copied ? 'Prompt copied' : ''}</span>
+          <section aria-labelledby="result-heading" className="mt-6 sm:mt-8">
+            <div className="rounded-xl border border-[#c9d1c6] bg-[#f0f2ec]">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-[#c9d1c6] px-3 py-2 sm:px-5">
+                <h2 ref={resultHeadingRef} id="result-heading" tabIndex={-1} className="scroll-mt-4 rounded-sm text-base font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary">
+                  Improved prompt
+                </h2>
+                <Button
+                  type="button"
+                  onClick={copy}
+                  variant="outline"
+                  className="min-h-11 rounded-lg border-[#788578] bg-transparent px-3 text-primary hover:bg-[#e3e9df] hover:text-primary motion-reduce:transition-none"
+                >
+                  {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+                  {copied ? 'Copied' : 'Copy prompt'}
+                </Button>
+                <span role="status" className="sr-only">{copied ? 'Prompt copied' : ''}</span>
+              </div>
+              <p className="whitespace-pre-wrap break-words px-4 py-3 text-base leading-7 text-[#202820] sm:px-5 sm:py-4">
+                {improvedPrompt}
+              </p>
             </div>
-            <p className="mt-3 whitespace-pre-wrap break-words text-base leading-7 text-[#202820]">
-              {improvedPrompt}
-            </p>
-            <div className="mt-2 flex flex-wrap items-center gap-1 text-sm text-slate-700">
-              {feedback === null ? (
+
+            <div role="group" aria-label="Prompt feedback" className="mt-3 flex min-h-11 flex-wrap items-center gap-2 text-sm text-slate-700">
+              {feedback === null && (
                 <>
-                  <span className="mr-1">Was this useful?</span>
-                  <Button type="button" variant="ghost" disabled={loading || feedbackPending} onClick={() => sendFeedback(true)} className="min-h-11">Yes</Button>
-                  <Button type="button" variant="ghost" disabled={loading || feedbackPending} onClick={() => sendFeedback(false)} className="min-h-11">Not quite</Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={loading || feedbackPending}
+                    onClick={() => sendFeedback(true)}
+                    className="min-h-11 rounded-lg border-[#788578] bg-transparent px-3 hover:bg-[#edf1e9] hover:text-slate-900 motion-reduce:transition-none"
+                  >
+                    Helpful
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={loading || feedbackPending}
+                    onClick={() => sendFeedback(false)}
+                    className="min-h-11 rounded-lg border-[#788578] bg-transparent px-3 hover:bg-[#edf1e9] hover:text-slate-900 motion-reduce:transition-none"
+                  >
+                    Not helpful
+                  </Button>
                 </>
-              ) : <p role="status" className="min-h-11 py-3">Thanks for the feedback.</p>}
+              )}
+              <p role="status" className={feedback === null ? 'sr-only' : undefined}>{feedback !== null ? 'Thanks for the feedback.' : ''}</p>
             </div>
           </section>
         ) : (
