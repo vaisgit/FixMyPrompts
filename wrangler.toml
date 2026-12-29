@@ -26,9 +26,14 @@ crons = ["0 * * * *"]
 
 [durable_objects]
 bindings = [
-  { name = "PROMPTS_FEEDBACK", class_name = "PromptsFeedback" }
+  { name = "PROMPTS_FEEDBACK", class_name = "PromptsFeedback" },
+  { name = "PROMPT_RATE_LIMITER", class_name = "PromptRateLimiter" }
 ]
 
 [[migrations]]
 tag = "v3"
 new_sqlite_classes = [ "PromptsFeedback" ]
+
+[[migrations]]
+tag = "v4"
+new_sqlite_classes = [ "PromptRateLimiter" ]

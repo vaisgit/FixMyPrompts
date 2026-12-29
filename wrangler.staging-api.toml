@@ -1,0 +1,27 @@
+name = "fixmyprompts-staging-api"
+main = "public/api/improve-prompt.js"
+compatibility_date = "2026-12-29"
+workers_dev = true
+
+[vars]
+GEMINI_MODEL = "gemini-2.5-flash-lite"
+
+[[kv_namespaces]]
+binding = "PROMPT_STATS_KV"
+id = "3950eca38194409bb51998ac5a045a89"
+
+[[d1_databases]]
+binding = "PROMPT_AUDIT_DB"
+database_name = "fixmyprompts_staging_prompt_audit"
+database_id = "a82cc9af-127a-45bd-bdf6-49a6fb471336"
+
+[[durable_objects.bindings]]
+name = "PROMPT_RATE_LIMITER"
+class_name = "PromptRateLimiter"
+
+[[migrations]]
+tag = "staging-v1"
+new_sqlite_classes = ["PromptRateLimiter"]
+
+[triggers]
+crons = ["0 * * * *"]

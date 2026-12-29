@@ -11,7 +11,7 @@ const taskTypes = [
   { label: 'Writing', value: 'Creative Writing' },
   { label: 'Research', value: 'Research' },
   { label: 'Problem solving', value: 'Problem Solving' },
-  { label: 'Image prompt', value: 'Image Generation' },
+  { label: 'Image generation', value: 'Image Generation' },
 ];
 const starter = 'Write a sales pitch for a project management app.';
 
@@ -87,6 +87,11 @@ export default function Index() {
           <div className="mt-4 flex flex-wrap items-center gap-2 sm:mt-5"><span className="text-sm font-medium text-slate-700">Task type <span className="font-normal text-slate-500">(optional)</span></span><select aria-label="Task type, optional" value={category} onChange={e => setCategory(e.target.value)} className="min-h-10 rounded-md border-0 bg-transparent px-1 text-sm font-semibold text-primary underline decoration-primary/40 underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{taskTypes.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></div>
           <Button type="submit" disabled={loading} className="mt-3 min-h-12 w-full rounded-lg bg-primary px-6 text-base font-semibold text-primary-foreground hover:bg-primary/90 sm:mt-5 sm:w-auto">{loading ? <><span aria-hidden="true" className="mr-3 h-4 w-4 animate-spin rounded-full border-b-2 border-white motion-reduce:animate-none" />Improving…</> : <><Sparkles aria-hidden="true" className="mr-2 h-5 w-5" />Improve my prompt (Free)</>}</Button>
         </form>
+        {!improvedPrompt && <aside aria-label="Prompt example" className="-mt-1 rounded-xl border border-slate-200/80 bg-white/70 px-4 py-3 text-sm leading-6 text-slate-700 lg:hidden">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Example</p>
+          <p className="mt-1"><span className="font-medium text-slate-900">Rough idea:</span> Write a sales pitch for a project management app.</p>
+          <p className="mt-2"><span className="font-medium text-slate-900">Clearer prompt:</span> Write a 30-second spoken pitch for a project management app for small marketing teams. Lead with the problem of missed deadlines, explain one benefit without inventing product claims, and end with an invitation to book a demo. Use friendly, direct language.</p>
+        </aside>}
       </section>
 
       {improvedPrompt && <section ref={resultRef} aria-labelledby="result-heading" aria-live="polite" className="mb-10 scroll-mt-4 border-t-2 border-primary/30 pt-4 sm:mb-14 sm:pt-6">

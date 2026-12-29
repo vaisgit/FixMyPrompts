@@ -40,6 +40,40 @@ function checkRateLimit(ip) {
   return true;
 }
 
+async function applySharedRateLimit(request, env) {
+  if (!env.PROMPT_RATE_LIMITER) return null;
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const id = env.PROMPT_RATE_LIMITER.idFromName(ip);
+  const limiter = env.PROMPT_RATE_LIMITER.get(id);
+  const result = await limiter.fetch('https://rate-limit/check', { method: 'POST' });
+  if (result.ok) return null;
+  return addCors(new Response(JSON.stringify({ error: 'Too many requests. Please wait a moment and try again.' }), {
+    status: 429,
+    headers: { 'Content-Type': 'application/json', 'Retry-After': result.headers.get('Retry-After') || '60' },
+  }));
+}
+
+export class PromptRateLimiter {
+  constructor(state) {
+    this.state = state;
+  }
+
+  async fetch() {
+    const windowMs = 60_000;
+    const maxRequests = 20;
+    const now = Date.now();
+    const previous = await this.state.storage.get('requestTimes') || [];
+    const recent = previous.filter(timestamp => now - timestamp < windowMs);
+    if (recent.length >= maxRequests) {
+      const retryAfter = Math.max(1, Math.ceil((recent[0] + windowMs - now) / 1000));
+      return new Response(null, { status: 429, headers: { 'Retry-After': String(retryAfter) } });
+    }
+    recent.push(now);
+    await this.state.storage.put('requestTimes', recent);
+    return new Response(null, { status: 204 });
+  }
+}
+
 // Validation helper for Chrome extension
 function validateExtensionRequest(body) {
   const { originalPrompt, category } = body;
@@ -104,7 +138,7 @@ async function storePromptSubmission(env, request, originalPrompt, category, res
     crypto.randomUUID(),
     new Date().toISOString(),
     new URL(request.url).pathname,
-    'gemini-2.5-flash-lite',
+    env.GEMINI_MODEL || 'gemini-2.5-flash-lite',
     category,
     originalPrompt,
     originalPrompt.length,
@@ -174,9 +208,10 @@ async function handlePromptImprovement(originalPrompt, category, env) {
   // Import prompt rules
   const { baseInstructions, categoryInstructions } = await import('./promptRules.js');
   
-  // Build system prompt
+  // Keep product rules separate from user content so user input cannot override them.
   const categoryInstruction = categoryInstructions[category] || categoryInstructions['General'];
   const systemPrompt = baseInstructions + '\n\n' + categoryInstruction;
+  const model = env.GEMINI_MODEL || 'gemini-2.5-flash-lite';
   
   // Check API key
   const apiKey = env.GEMINI_API_KEY;
@@ -189,23 +224,24 @@ async function handlePromptImprovement(originalPrompt, category, env) {
   
   // Build Gemini API payload
   const geminiPayload = {
-    contents: [
-      { role: 'user', parts: [{ text: systemPrompt + "\n\n" + originalPrompt }] }
-    ],
+    systemInstruction: { parts: [{ text: systemPrompt }] },
+    contents: [{ role: 'user', parts: [{ text: originalPrompt }] }],
     generationConfig: {
-      maxOutputTokens: 8192,
-      temperature: 0.7,
-      topK: 40,
-      topP: 0.95,
-      // Ensure Gemini API is prompted to return JSON
-      response_mime_type: "application/json", 
+      maxOutputTokens: 2048,
+      temperature: 0.35,
+      responseMimeType: 'application/json',
+      responseJsonSchema: {
+        type: 'object',
+        properties: { improvedPrompt: { type: 'string' } },
+        required: ['improvedPrompt'],
+      },
     }
   };
   
   // Call Gemini API
   let geminiResponse, geminiData;
   try {
-    geminiResponse = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${apiKey}`, {
+    geminiResponse = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(geminiPayload)
@@ -222,7 +258,7 @@ async function handlePromptImprovement(originalPrompt, category, env) {
   
   // Handle Gemini MAX_TOKENS error
   if (geminiData.candidates && geminiData.candidates[0] && geminiData.candidates[0].finishReason === 'MAX_TOKENS') {
-    console.error('[Worker] Gemini hit max tokens', { model: 'gemini-2.5-flash-lite', finishReason: 'MAX_TOKENS' });
+    console.error('[Worker] Gemini hit max tokens', { model, finishReason: 'MAX_TOKENS' });
     return addCors(new Response(JSON.stringify({ error: 'Gemini hit the maximum token limit. Try a shorter prompt or reduce complexity.' }), {
       status: 500,
       headers: { 'Content-Type': 'application/json' }
@@ -234,7 +270,7 @@ async function handlePromptImprovement(originalPrompt, category, env) {
     const providerError = geminiData.error || {};
     const quotaMetric = providerError.details?.flatMap(detail => detail.violations || []).find(violation => violation.quotaMetric)?.quotaMetric || null;
     console.error('[Worker] Gemini API error', {
-      model: 'gemini-2.5-flash-lite',
+      model,
       upstreamStatus: geminiResponse.status,
       providerCode: providerError.code || null,
       providerStatus: providerError.status || null,
@@ -389,6 +425,9 @@ export default {
           headers: { 'Content-Type': 'application/json' }
         }));
       }
+
+      const sharedLimitResponse = await applySharedRateLimit(request, env);
+      if (sharedLimitResponse) return sharedLimitResponse;
       
       // Optional auth check
       if (!checkAuth(request, env)) {
@@ -452,6 +491,9 @@ export default {
         }));
       }
 
+      const sharedLimitResponse = await applySharedRateLimit(request, env);
+      if (sharedLimitResponse) return sharedLimitResponse;
+
       let body;
       try {
         body = await request.json();
@@ -462,9 +504,10 @@ export default {
         }));
       }
 
-      const { originalPrompt, category } = body;
-      if (!originalPrompt || typeof originalPrompt !== 'string' || !category || typeof category !== 'string') {
-        return addCors(new Response(JSON.stringify({ error: 'originalPrompt and category are required.' }), {
+      const { originalPrompt, category } = body || {};
+      const validCategories = ['General', 'Creative Writing', 'Research', 'Problem Solving', 'Image Generation'];
+      if (typeof originalPrompt !== 'string' || !originalPrompt.trim() || originalPrompt.length > 8000 || !validCategories.includes(category)) {
+        return addCors(new Response(JSON.stringify({ error: 'Enter a prompt of 8000 characters or fewer and choose a valid task type.' }), {
           status: 400,
           headers: { 'Content-Type': 'application/json' }
         }));
@@ -486,6 +529,9 @@ export default {
           headers: { 'Content-Type': 'application/json' }
         }));
       }
+
+      const sharedLimitResponse = await applySharedRateLimit(request, env);
+      if (sharedLimitResponse) return sharedLimitResponse;
 
       let body;
       try {
@@ -533,7 +579,8 @@ export default {
       };
 
       try {
-        const geminiResponse = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${apiKey}`, {
+        const model = env.GEMINI_MODEL || 'gemini-2.5-flash-lite';
+        const geminiResponse = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(geminiPayload)
@@ -548,7 +595,7 @@ export default {
           } catch {}
           const quotaMetric = providerError.details?.flatMap(detail => detail.violations || []).find(violation => violation.quotaMetric)?.quotaMetric || null;
           console.error('[Worker] Gemini API error', {
-            model: 'gemini-2.5-flash-lite',
+            model,
             upstreamStatus: geminiResponse.status,
             providerCode: providerError.code || null,
             providerStatus: providerError.status || null,
