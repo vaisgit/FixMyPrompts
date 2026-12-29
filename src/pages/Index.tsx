@@ -96,18 +96,18 @@ export default function Index() {
 
   return (
     <SiteLayout>
-      <main className="mx-auto w-full max-w-[44rem] flex-1 px-4 pb-8 pt-6 sm:px-8 sm:pb-12 sm:pt-12">
-        <div className="mb-5 sm:mb-7">
-          <h1 className="font-serif text-[2rem] font-medium leading-tight tracking-tight sm:text-5xl">
+      <main className="mx-auto w-full max-w-[48rem] flex-1 px-5 pb-8 pt-7 sm:px-8 sm:pb-12 sm:pt-16">
+        <div className="mb-6 sm:mb-9">
+          <h1 className="text-[2rem] font-semibold leading-[1.08] tracking-[-0.045em] text-[#202820] sm:text-[3.25rem]">
             Improve your AI prompt
           </h1>
-          <p className="mt-2 max-w-lg text-sm leading-6 text-slate-700 sm:text-base">
-            Start with a rough draft. Get a clearer prompt to copy into ChatGPT, Claude, or Gemini.
+          <p className="mt-3 max-w-lg text-sm leading-6 text-slate-700 sm:text-base">
+            Turn a rough draft into a clearer prompt for ChatGPT, Claude, or Gemini.
           </p>
         </div>
 
-        <form onSubmit={improve} className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
-          <label htmlFor="prompt-input" className="mb-2 block text-sm font-semibold">Your draft</label>
+        <form onSubmit={improve}>
+          <label htmlFor="prompt-input" className="mb-2 block text-sm font-semibold text-[#202820]">Your draft</label>
           <Textarea
             ref={inputRef}
             id="prompt-input"
@@ -117,9 +117,9 @@ export default function Index() {
               setInputPrompt(event.target.value);
               if (error) setError('');
             }}
-            className="min-h-24 resize-y rounded-lg border-slate-300 bg-white text-base leading-6 focus-visible:ring-2 focus-visible:ring-primary sm:min-h-28"
+            className="min-h-28 resize-y rounded-xl border-[#788578] bg-[#edf1e9] px-4 py-3 text-base leading-6 text-[#202820] ring-offset-[#f8f7f3] focus-visible:ring-primary sm:min-h-36 sm:px-5 sm:py-4"
           />
-          <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <div className="mt-2 flex flex-col gap-1 sm:mt-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
             <div className="flex flex-wrap items-center gap-x-2">
               <label htmlFor="task-type" className="text-sm text-slate-700">
                 Task type <span className="text-slate-500">(optional)</span>
@@ -128,12 +128,12 @@ export default function Index() {
                 id="task-type"
                 value={category}
                 onChange={event => setCategory(event.target.value)}
-                className="min-h-11 max-w-full rounded-md bg-transparent px-1 text-sm font-medium text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                className="min-h-11 max-w-full rounded-md bg-transparent px-1 text-sm font-semibold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
                 {taskTypes.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
               </select>
             </div>
-            <Button type="submit" disabled={loading || feedbackPending} className="min-h-12 w-full rounded-lg px-5 text-base font-semibold sm:w-auto">
+            <Button type="submit" disabled={loading || feedbackPending} className="min-h-12 w-full rounded-[0.625rem] px-5 text-sm font-semibold sm:w-auto">
               {loading ? 'Improving…' : 'Improve my prompt (Free)'}
             </Button>
           </div>
@@ -141,18 +141,18 @@ export default function Index() {
         </form>
 
         {improvedPrompt ? (
-          <section aria-labelledby="result-heading" className="mt-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+          <section aria-labelledby="result-heading" className="mt-6 border-t border-[#c9d1c6] pt-4 sm:mt-8 sm:pt-5">
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
               <h2 ref={resultHeadingRef} id="result-heading" tabIndex={-1} className="scroll-mt-4 text-lg font-semibold">
                 Improved prompt
               </h2>
-              <Button type="button" onClick={copy} variant="outline" className="min-h-11 rounded-lg border-slate-300">
+              <Button type="button" onClick={copy} variant="outline" className="min-h-11 rounded-lg border-[#788578] bg-transparent hover:bg-[#edf1e9] hover:text-[#202820]">
                 {copied ? <Check aria-hidden="true" className="mr-2 h-4 w-4" /> : <Copy aria-hidden="true" className="mr-2 h-4 w-4" />}
                 {copied ? 'Copied' : 'Copy prompt'}
               </Button>
               <span role="status" className="sr-only">{copied ? 'Prompt copied' : ''}</span>
             </div>
-            <p className="mt-3 whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-3 text-base leading-7 sm:p-4">
+            <p className="mt-3 whitespace-pre-wrap break-words text-base leading-7 text-[#202820]">
               {improvedPrompt}
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-1 text-sm text-slate-700">
@@ -166,8 +166,8 @@ export default function Index() {
             </div>
           </section>
         ) : (
-          <div className="mt-2">
-            <details className="group border-b border-slate-200">
+          <div className="mt-4 border-t border-[#d3d8ce] sm:mt-6">
+            <details className="group">
               <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded text-sm font-medium text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary [&::-webkit-details-marker]:hidden">
                 <ChevronDown aria-hidden="true" className="h-4 w-4 group-open:rotate-180" />
                 See an example
