@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, Copy } from 'lucide-react';
+import { ArrowRight, Check, Copy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/hooks/use-toast';
@@ -13,8 +13,7 @@ const taskTypes = [
   { label: 'Problem solving', value: 'Problem Solving' },
   { label: 'Image generation', value: 'Image Generation' },
 ];
-const exampleDraft = 'Write a sales pitch for a project management app.';
-const exampleRevision = 'Write a 30-second pitch for a project management app. Open with the problem of missed deadlines and close with an invitation to book a demo.';
+const exampleDraft = 'Write a sales pitch for a scheduling app for independent barbers.';
 
 export default function Index() {
   usePageMetadata({
@@ -97,27 +96,39 @@ export default function Index() {
   return (
     <SiteLayout>
       <main className="mx-auto w-full max-w-[48rem] flex-1 px-5 pb-8 pt-7 sm:px-8 sm:pb-12 sm:pt-16">
-        <div className="mb-6 sm:mb-9">
+        <div className="mb-3 sm:mb-6">
           <h1 className="text-[2rem] font-semibold leading-[1.08] tracking-[-0.045em] text-[#202820] sm:text-[3.25rem]">
             Improve your AI prompt
           </h1>
           <p className="mt-3 max-w-lg text-sm leading-6 text-slate-700 sm:text-base">
-            Turn a rough draft into a clearer prompt for ChatGPT, Claude, or Gemini.
+            Start with what you want AI to do. Get a clearer prompt you can copy into ChatGPT, Claude, or Gemini.
           </p>
         </div>
 
         <form onSubmit={improve}>
-          <label htmlFor="prompt-input" className="mb-2 block text-sm font-semibold text-[#202820]">Your draft</label>
+          <div className="flex min-h-11 items-center justify-between gap-2">
+            <label htmlFor="prompt-input" className="text-sm font-semibold text-[#202820]">Your draft</label>
+            {!loading && !inputPrompt.trim() && (
+              <button
+                type="button"
+                onClick={useExample}
+                className="min-h-11 rounded px-1 text-sm font-medium text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                Use an example
+              </button>
+            )}
+          </div>
           <Textarea
             ref={inputRef}
             id="prompt-input"
             maxLength={8000}
             value={inputPrompt}
+            placeholder={`e.g. ${exampleDraft}`}
             onChange={event => {
               setInputPrompt(event.target.value);
               if (error) setError('');
             }}
-            className="min-h-28 resize-y rounded-xl border-[#788578] bg-[#edf1e9] px-4 py-3 text-base leading-6 text-[#202820] ring-offset-[#f8f7f3] focus-visible:ring-primary sm:min-h-36 sm:px-5 sm:py-4"
+            className="min-h-28 resize-y rounded-xl border-[#788578] bg-[#edf1e9] px-4 py-3 text-base leading-6 text-[#202820] placeholder:text-slate-600 ring-offset-[#f8f7f3] focus-visible:ring-primary sm:min-h-36 sm:px-5 sm:py-4"
           />
           <div className="mt-2 flex flex-col gap-1 sm:mt-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
             <div className="flex flex-wrap items-center gap-x-2">
@@ -134,7 +145,12 @@ export default function Index() {
               </select>
             </div>
             <Button type="submit" disabled={loading || feedbackPending} className="min-h-12 w-full rounded-[0.625rem] px-5 text-sm font-semibold sm:w-auto">
-              {loading ? 'Improving…' : 'Improve my prompt (Free)'}
+              {loading ? 'Improving…' : (
+                <>
+                  Improve my prompt (Free)
+                  <ArrowRight aria-hidden="true" className="ml-2 h-4 w-4 shrink-0" />
+                </>
+              )}
             </Button>
           </div>
           {error && <p role="alert" className="mt-3 text-sm text-red-800">{error}</p>}
@@ -166,27 +182,7 @@ export default function Index() {
             </div>
           </section>
         ) : (
-          <div className="mt-4 border-t border-[#d3d8ce] sm:mt-6">
-            <details className="group">
-              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded text-sm font-medium text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary [&::-webkit-details-marker]:hidden">
-                <ChevronDown aria-hidden="true" className="h-4 w-4 group-open:rotate-180" />
-                See an example
-              </summary>
-              <dl className="grid gap-2 pb-1 text-sm leading-6 text-slate-700">
-                <div><dt className="font-semibold text-slate-900">Before</dt><dd>{exampleDraft}</dd></div>
-                <div><dt className="font-semibold text-slate-900">After</dt><dd>{exampleRevision}</dd></div>
-              </dl>
-              <button
-                type="button"
-                disabled={loading || !!inputPrompt.trim()}
-                onClick={useExample}
-                className="mb-2 min-h-11 rounded text-sm font-medium text-primary underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:hidden"
-              >
-                Use this draft
-              </button>
-            </details>
-            <TrustIndicator />
-          </div>
+          <TrustIndicator />
         )}
       </main>
     </SiteLayout>
