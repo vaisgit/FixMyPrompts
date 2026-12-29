@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { Check, Copy, Sparkles, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Check, ChevronDown, Copy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/hooks/use-toast';
@@ -13,7 +13,8 @@ const taskTypes = [
   { label: 'Problem solving', value: 'Problem Solving' },
   { label: 'Image generation', value: 'Image Generation' },
 ];
-const starter = 'Write a sales pitch for a project management app.';
+const exampleDraft = 'Write a sales pitch for a project management app.';
+const exampleRevision = 'Write a 30-second pitch for a project management app. Open with the problem of missed deadlines and close with an invitation to book a demo.';
 
 export default function Index() {
   usePageMetadata({
@@ -21,23 +22,38 @@ export default function Index() {
     description: 'Turn a rough idea into a clearer AI prompt for writing, research, problem solving, or image generation. Free to try.',
     path: '/',
   });
-  const [inputPrompt, setInputPrompt] = useState(starter);
+  const [inputPrompt, setInputPrompt] = useState('');
   const [category, setCategory] = useState('General');
   const [improvedPrompt, setImprovedPrompt] = useState('');
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [feedback, setFeedback] = useState<boolean | null>(null);
   const [feedbackPending, setFeedbackPending] = useState(false);
-  const resultRef = useRef<HTMLElement>(null);
+  const [error, setError] = useState('');
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const resultHeadingRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (improvedPrompt) resultHeadingRef.current?.focus();
+  }, [improvedPrompt]);
+
+  const useExample = () => {
+    setInputPrompt(exampleDraft);
+    setCategory('General');
+    setError('');
+    inputRef.current?.focus();
+  };
 
   const improve = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (loading || feedbackPending) return;
     if (!inputPrompt.trim()) {
-      toast({ title: 'Write what you want the AI to do', description: 'A rough sentence is enough.', variant: 'destructive' });
+      setError('Enter a draft or try the example.');
+      inputRef.current?.focus();
       return;
     }
+    setError('');
     setLoading(true);
-    setImprovedPrompt('');
     try {
       const controller = new AbortController();
       const timeout = window.setTimeout(() => controller.abort(), 45000);
@@ -48,12 +64,18 @@ export default function Index() {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || (response.status === 429 ? 'The AI request quota is exhausted. Please try again later.' : response.status >= 500 ? 'The prompt service is having trouble. Please try again shortly.' : 'Please edit the prompt and try again.'));
       if (typeof data.improvedPrompt !== 'string' || !data.improvedPrompt.trim()) throw new Error('The service returned an empty result. Please try again.');
+      setCopied(false);
       setImprovedPrompt(data.improvedPrompt);
       setFeedback(null);
-      window.setTimeout(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
-    } catch (error) {
-      toast({ title: 'Couldn’t improve the prompt', description: error instanceof DOMException && error.name === 'AbortError' ? 'The request took too long. Please try again.' : error instanceof Error ? error.message : 'Please try again in a moment.', variant: 'destructive' });
-    } finally { setLoading(false); }
+    } catch (cause) {
+      if (cause instanceof DOMException && cause.name === 'AbortError') {
+        setError('The request took too long. Please try again.');
+      } else {
+        setError(cause instanceof Error ? cause.message : 'Please try again in a moment.');
+      }
+    } finally {
+      setLoading(false);
+    }
   };
 
   const copy = async () => {
@@ -72,33 +94,101 @@ export default function Index() {
     finally { setFeedbackPending(false); }
   };
 
-  return <SiteLayout>
-    <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-5 sm:px-8 sm:pb-8">
-      <section className="grid gap-3 py-4 sm:gap-8 sm:py-8 lg:grid-cols-[0.85fr_1.15fr] lg:items-start lg:gap-16 lg:py-10">
-        <div className="max-w-lg lg:pt-1">
-          <h1 className="font-serif text-[1.9rem] font-medium leading-[1.08] tracking-[-0.025em] sm:text-5xl">Turn a rough idea into a prompt you can use.</h1>
-          <p className="mt-2 max-w-md text-sm leading-5 text-slate-700 sm:mt-5 sm:text-lg sm:leading-7">Write what you want the AI to do. We’ll make your prompt clearer and easier to follow.</p>
-          <div className="mt-5 hidden border-l-2 border-primary pl-4 text-sm leading-6 text-slate-700 lg:block"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">A quick example</p><p className="mt-2"><span className="font-medium text-slate-900">Rough idea</span><br />“Write a sales pitch for a project management app.”</p><p className="mt-3"><span className="font-medium text-slate-900">Clearer prompt</span><br />“Write a 30-second spoken pitch for a project management app for small marketing teams. Lead with the problem of missed deadlines, explain one benefit without inventing product claims, and end with an invitation to book a demo. Use friendly, direct language.”</p></div>
-          <TrustIndicator />
+  return (
+    <SiteLayout>
+      <main className="mx-auto w-full max-w-[44rem] flex-1 px-4 pb-8 pt-6 sm:px-8 sm:pb-12 sm:pt-12">
+        <div className="mb-5 sm:mb-7">
+          <h1 className="font-serif text-[2rem] font-medium leading-tight tracking-tight sm:text-5xl">
+            Improve your AI prompt
+          </h1>
+          <p className="mt-2 max-w-lg text-sm leading-6 text-slate-700 sm:text-base">
+            Start with a rough draft. Get a clearer prompt to copy into ChatGPT, Claude, or Gemini.
+          </p>
         </div>
-        <form onSubmit={improve} className="rounded-xl border border-slate-200 bg-white p-4 shadow-[0_12px_32px_rgba(28,40,32,0.06)] sm:p-7">
-          <label htmlFor="prompt-input" className="mb-1.5 block text-sm font-semibold">What do you want the AI to do?</label>
-          <Textarea id="prompt-input" maxLength={8000} value={inputPrompt} onChange={e => setInputPrompt(e.target.value)} className="min-h-24 resize-y rounded-lg border-slate-300 bg-white text-base leading-6 focus-visible:ring-2 focus-visible:ring-primary sm:min-h-36 sm:leading-7" />
-          <div className="mt-4 flex flex-wrap items-center gap-2 sm:mt-5"><span className="text-sm font-medium text-slate-700">Task type <span className="font-normal text-slate-500">(optional)</span></span><select aria-label="Task type, optional" value={category} onChange={e => setCategory(e.target.value)} className="min-h-10 rounded-md border-0 bg-transparent px-1 text-sm font-semibold text-primary underline decoration-primary/40 underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{taskTypes.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></div>
-          <Button type="submit" disabled={loading} className="mt-3 min-h-12 w-full rounded-lg bg-primary px-6 text-base font-semibold text-primary-foreground hover:bg-primary/90 sm:mt-5 sm:w-auto">{loading ? <><span aria-hidden="true" className="mr-3 h-4 w-4 animate-spin rounded-full border-b-2 border-white motion-reduce:animate-none" />Improving…</> : <><Sparkles aria-hidden="true" className="mr-2 h-5 w-5" />Improve my prompt (Free)</>}</Button>
-        </form>
-        {!improvedPrompt && <aside aria-label="Prompt example" className="-mt-1 rounded-xl border border-slate-200/80 bg-white/70 px-4 py-3 text-sm leading-6 text-slate-700 lg:hidden">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Example</p>
-          <p className="mt-1"><span className="font-medium text-slate-900">Rough idea:</span> Write a sales pitch for a project management app.</p>
-          <p className="mt-2"><span className="font-medium text-slate-900">Clearer prompt:</span> Write a 30-second spoken pitch for a project management app for small marketing teams. Lead with the problem of missed deadlines, explain one benefit without inventing product claims, and end with an invitation to book a demo. Use friendly, direct language.</p>
-        </aside>}
-      </section>
 
-      {improvedPrompt && <section ref={resultRef} aria-labelledby="result-heading" aria-live="polite" className="mb-10 scroll-mt-4 border-t-2 border-primary/30 pt-4 sm:mb-14 sm:pt-6">
-        <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-primary">Revised from your draft</p><h2 id="result-heading" className="mt-1 text-xl font-semibold">Your improved prompt</h2></div><Button type="button" onClick={copy} variant="outline" className="min-h-11 rounded-lg border-slate-300">{copied ? <><Check aria-hidden="true" className="mr-2 h-4 w-4" />Copied</> : <><Copy aria-hidden="true" className="mr-2 h-4 w-4" />Copy prompt</>}</Button></div>
-        <p className="mt-4 whitespace-pre-wrap rounded-lg border border-slate-200 bg-white p-4 text-base leading-7 sm:p-6">{improvedPrompt}</p>
-        <div className="mt-4 flex flex-wrap items-center gap-2"><span className="mr-2 text-sm text-slate-700">Did this get closer?</span><Button type="button" variant="outline" disabled={feedback !== null || feedbackPending} onClick={() => sendFeedback(true)} className="min-h-11">Yes</Button><Button type="button" variant="outline" disabled={feedback !== null || feedbackPending} onClick={() => sendFeedback(false)} className="min-h-11">Not quite</Button>{feedback !== null && <span role="status" className="text-sm text-slate-600">Thanks. That helps us improve the rewrite.</span>}</div>
-      </section>}
-    </main>
-  </SiteLayout>;
+        <form onSubmit={improve} className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+          <label htmlFor="prompt-input" className="mb-2 block text-sm font-semibold">Your draft</label>
+          <Textarea
+            ref={inputRef}
+            id="prompt-input"
+            maxLength={8000}
+            value={inputPrompt}
+            onChange={event => {
+              setInputPrompt(event.target.value);
+              if (error) setError('');
+            }}
+            className="min-h-24 resize-y rounded-lg border-slate-300 bg-white text-base leading-6 focus-visible:ring-2 focus-visible:ring-primary sm:min-h-28"
+          />
+          <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-x-2">
+              <label htmlFor="task-type" className="text-sm text-slate-700">
+                Task type <span className="text-slate-500">(optional)</span>
+              </label>
+              <select
+                id="task-type"
+                value={category}
+                onChange={event => setCategory(event.target.value)}
+                className="min-h-11 max-w-full rounded-md bg-transparent px-1 text-sm font-medium text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                {taskTypes.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
+              </select>
+            </div>
+            <Button type="submit" disabled={loading || feedbackPending} className="min-h-12 w-full rounded-lg px-5 text-base font-semibold sm:w-auto">
+              {loading ? 'Improving…' : 'Improve my prompt (Free)'}
+            </Button>
+          </div>
+          {error && <p role="alert" className="mt-3 text-sm text-red-800">{error}</p>}
+        </form>
+
+        {improvedPrompt ? (
+          <section aria-labelledby="result-heading" className="mt-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+              <h2 ref={resultHeadingRef} id="result-heading" tabIndex={-1} className="scroll-mt-4 text-lg font-semibold">
+                Improved prompt
+              </h2>
+              <Button type="button" onClick={copy} variant="outline" className="min-h-11 rounded-lg border-slate-300">
+                {copied ? <Check aria-hidden="true" className="mr-2 h-4 w-4" /> : <Copy aria-hidden="true" className="mr-2 h-4 w-4" />}
+                {copied ? 'Copied' : 'Copy prompt'}
+              </Button>
+              <span role="status" className="sr-only">{copied ? 'Prompt copied' : ''}</span>
+            </div>
+            <p className="mt-3 whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-3 text-base leading-7 sm:p-4">
+              {improvedPrompt}
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-1 text-sm text-slate-700">
+              {feedback === null ? (
+                <>
+                  <span className="mr-1">Was this useful?</span>
+                  <Button type="button" variant="ghost" disabled={loading || feedbackPending} onClick={() => sendFeedback(true)} className="min-h-11">Yes</Button>
+                  <Button type="button" variant="ghost" disabled={loading || feedbackPending} onClick={() => sendFeedback(false)} className="min-h-11">Not quite</Button>
+                </>
+              ) : <p role="status" className="min-h-11 py-3">Thanks for the feedback.</p>}
+            </div>
+          </section>
+        ) : (
+          <div className="mt-2">
+            <details className="group border-b border-slate-200">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded text-sm font-medium text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary [&::-webkit-details-marker]:hidden">
+                <ChevronDown aria-hidden="true" className="h-4 w-4 group-open:rotate-180" />
+                See an example
+              </summary>
+              <dl className="grid gap-2 pb-1 text-sm leading-6 text-slate-700">
+                <div><dt className="font-semibold text-slate-900">Before</dt><dd>{exampleDraft}</dd></div>
+                <div><dt className="font-semibold text-slate-900">After</dt><dd>{exampleRevision}</dd></div>
+              </dl>
+              <button
+                type="button"
+                disabled={loading || !!inputPrompt.trim()}
+                onClick={useExample}
+                className="mb-2 min-h-11 rounded text-sm font-medium text-primary underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:hidden"
+              >
+                Use this draft
+              </button>
+            </details>
+            <TrustIndicator />
+          </div>
+        )}
+      </main>
+    </SiteLayout>
+  );
 }
