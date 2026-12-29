@@ -2,6 +2,12 @@
 name = "fixmyprompts"
 main = "public/api/improve-prompt.js"
 compatibility_date = "2024-06-01"
+routes = [
+  { pattern = "fixmyprompts.com/api/rewrite*", zone_name = "fixmyprompts.com" },
+  { pattern = "fixmyprompts.com/improve*", zone_name = "fixmyprompts.com" },
+  { pattern = "fixmyprompts.com/feedback*", zone_name = "fixmyprompts.com" },
+  { pattern = "fixmyprompts.com/api/evaluate*", zone_name = "fixmyprompts.com" }
+]
 
 # Set secrets like GEMINI_API_KEY using `wrangler secret put GEMINI_API_KEY`
 # Optional: Set EXTENSION_TOKEN for Chrome extension authentication
