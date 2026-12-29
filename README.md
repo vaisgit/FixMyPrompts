@@ -144,4 +144,3 @@ Build with Vite and deploy the contents of `dist/` to your hosting provider (e.g
    ```
 
 The worker will be available at `https://fixmyprompts.your-subdomain.workers.dev/api/rewrite`
-

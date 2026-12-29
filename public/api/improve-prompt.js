@@ -20,22 +20,22 @@ function checkRateLimit(ip) {
   const now = Date.now();
   const windowMs = 60 * 1000; // 1 minute
   const maxRequests = 5;
-  
+
   if (!rateLimitMap.has(ip)) {
     rateLimitMap.set(ip, { count: 1, resetTime: now + windowMs });
     return true;
   }
-  
+
   const record = rateLimitMap.get(ip);
   if (now > record.resetTime) {
     rateLimitMap.set(ip, { count: 1, resetTime: now + windowMs });
     return true;
   }
-  
+
   if (record.count >= maxRequests) {
     return false;
   }
-  
+
   record.count++;
   return true;
 }
@@ -77,27 +77,27 @@ export class PromptRateLimiter {
 // Validation helper for Chrome extension
 function validateExtensionRequest(body) {
   const { originalPrompt, category } = body;
-  
+
   // Check required fields
   if (!originalPrompt || typeof originalPrompt !== 'string') {
     return { valid: false, error: 'originalPrompt is required and must be a string' };
   }
-  
+
   if (!category || typeof category !== 'string') {
     return { valid: false, error: 'category is required and must be a string' };
   }
-  
+
   // Check character limit
   if (originalPrompt.length > 8000) {
     return { valid: false, error: 'originalPrompt must be 8000 characters or less' };
   }
-  
+
   // Check category enum
   const validCategories = ['General', 'Creative Writing', 'Research', 'Problem Solving', 'Image Generation'];
   if (!validCategories.includes(category)) {
     return { valid: false, error: `category must be one of: ${validCategories.join(', ')}` };
   }
-  
+
   return { valid: true };
 }
 
@@ -105,10 +105,10 @@ function validateExtensionRequest(body) {
 function checkAuth(request, env) {
   const authHeader = request.headers.get('Authorization');
   if (!authHeader) return true; // No auth required if no header
-  
+
   const token = env.EXTENSION_TOKEN;
   if (!token) return true; // No token configured, skip auth
-  
+
   return authHeader === `Bearer ${token}`;
 }
 
@@ -207,12 +207,12 @@ export class FeedbackCounter {
 async function handlePromptImprovement(originalPrompt, category, env) {
   // Import prompt rules
   const { baseInstructions, categoryInstructions } = await import('./promptRules.js');
-  
+
   // Keep product rules separate from user content so user input cannot override them.
   const categoryInstruction = categoryInstructions[category] || categoryInstructions['General'];
   const systemPrompt = baseInstructions + '\n\n' + categoryInstruction;
   const model = env.GEMINI_MODEL || 'gemini-2.5-flash-lite';
-  
+
   // Check API key
   const apiKey = env.GEMINI_API_KEY;
   if (!apiKey) {
@@ -221,7 +221,7 @@ async function handlePromptImprovement(originalPrompt, category, env) {
       headers: { 'Content-Type': 'application/json' }
     }));
   }
-  
+
   // Build Gemini API payload
   const geminiPayload = {
     systemInstruction: { parts: [{ text: systemPrompt }] },
@@ -237,7 +237,7 @@ async function handlePromptImprovement(originalPrompt, category, env) {
       },
     }
   };
-  
+
   // Call Gemini API
   let geminiResponse, geminiData;
   try {
@@ -246,7 +246,7 @@ async function handlePromptImprovement(originalPrompt, category, env) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(geminiPayload)
     });
-    
+
     geminiData = await geminiResponse.json();
   } catch (err) {
     console.error('[Worker] Gemini API request failed:', err);
@@ -255,7 +255,7 @@ async function handlePromptImprovement(originalPrompt, category, env) {
       headers: { 'Content-Type': 'application/json' }
     }));
   }
-  
+
   // Handle Gemini MAX_TOKENS error
   if (geminiData.candidates && geminiData.candidates[0] && geminiData.candidates[0].finishReason === 'MAX_TOKENS') {
     console.error('[Worker] Gemini hit max tokens', { model, finishReason: 'MAX_TOKENS' });
@@ -264,7 +264,7 @@ async function handlePromptImprovement(originalPrompt, category, env) {
       headers: { 'Content-Type': 'application/json' }
     }));
   }
-  
+
   // Handle Gemini API errors
   if (!geminiResponse.ok || !geminiData.candidates?.[0]?.content?.parts?.[0]?.text) {
     const providerError = geminiData.error || {};
@@ -286,7 +286,7 @@ async function handlePromptImprovement(originalPrompt, category, env) {
       headers: { 'Content-Type': 'application/json' }
     }));
   }
-  
+
   // Extract and parse the JSON from Gemini's response
   const geminiOutputText = geminiData.candidates[0].content.parts[0].text;
   let improvedPrompt;
@@ -372,7 +372,7 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
 
-    
+
     // Handle feedback endpoints (existing functionality)
     if (url.pathname === '/feedback' && (request.method === 'POST' || request.method === 'GET')) {
       const id = env.PROMPTS_FEEDBACK.idFromName('global');
@@ -391,7 +391,7 @@ export default {
         return obj.fetch(url.toString(), { method: 'GET' });
       }
     }
-    
+
     // Handle Chrome extension endpoint (/api/rewrite)
     if (url.pathname === '/api/rewrite') {
       // Handle preflight OPTIONS request
@@ -405,21 +405,21 @@ export default {
           },
         });
       }
-      
+
       if (request.method !== 'POST') {
         return addCors(new Response(JSON.stringify({ error: 'Method not allowed' }), {
           status: 405,
           headers: { 'Content-Type': 'application/json' }
         }));
       }
-      
+
       // Get client IP for rate limiting
       const clientIP = request.headers.get('CF-Connecting-IP') || 'unknown';
-      
+
       // Check rate limit
       if (!checkRateLimit(clientIP)) {
-        return addCors(new Response(JSON.stringify({ 
-          error: 'Rate limit exceeded. Maximum 5 requests per minute.' 
+        return addCors(new Response(JSON.stringify({
+          error: 'Rate limit exceeded. Maximum 5 requests per minute.'
         }), {
           status: 429,
           headers: { 'Content-Type': 'application/json' }
@@ -428,7 +428,7 @@ export default {
 
       const sharedLimitResponse = await applySharedRateLimit(request, env);
       if (sharedLimitResponse) return sharedLimitResponse;
-      
+
       // Optional auth check
       if (!checkAuth(request, env)) {
         return addCors(new Response(JSON.stringify({ error: 'Unauthorized' }), {
@@ -436,7 +436,7 @@ export default {
           headers: { 'Content-Type': 'application/json' }
         }));
       }
-      
+
       // Parse request body
       let body;
       try {
@@ -447,7 +447,7 @@ export default {
           headers: { 'Content-Type': 'application/json' }
         }));
       }
-      
+
       // Validate request
       const validation = validateExtensionRequest(body);
       if (!validation.valid) {
@@ -456,9 +456,9 @@ export default {
           headers: { 'Content-Type': 'application/json' }
         }));
       }
-      
+
       const { originalPrompt, category } = body;
-      
+
       // Call the unified handler
       const response = await handlePromptImprovement(originalPrompt, category, env);
       ctx.waitUntil(storePromptSubmission(env, request, originalPrompt, category, response.status).catch(() => {
@@ -478,7 +478,7 @@ export default {
           }
         })());
       }
-      
+
       return response;
     }
 
@@ -520,7 +520,7 @@ export default {
       }));
       return response;
     }
-    
+
     // Handle prompt evaluation endpoint (/api/evaluate)
     if (url.pathname === '/api/evaluate') {
       if (request.method !== 'POST') {
@@ -603,7 +603,7 @@ export default {
           });
           throw new Error(`Gemini API responded with status: ${geminiResponse.status}`);
         }
-        
+
         const geminiData = JSON.parse(geminiText);
         let evaluation;
         evaluation = extractScoreAndFailsBestEffort(geminiData.candidates[0].content.parts[0].text);
@@ -635,7 +635,7 @@ export default {
         }));
       }
     }
-    
+
     // Default response for unknown endpoints
     return new Response(JSON.stringify({ error: 'Endpoint not found' }), {
       status: 404,

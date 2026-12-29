@@ -40,9 +40,9 @@ const Contact = () => {
                   .calendly-inline-widget { height: 620px !important; }
                 }
               `}</style>
-              <div 
-                className="calendly-inline-widget rounded-xl shadow-lg overflow-hidden" 
-                data-url="https://calendly.com/vaisakhans/reachout?hide_gdpr_banner=1" 
+              <div
+                className="calendly-inline-widget rounded-xl shadow-lg overflow-hidden"
+                data-url="https://calendly.com/vaisakhans/reachout?hide_gdpr_banner=1"
                 style={{ minWidth: 0, width: '100%', height: '680px' }}
               ></div>
             </div>
