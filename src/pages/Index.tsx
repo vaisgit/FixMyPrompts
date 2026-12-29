@@ -3,8 +3,11 @@ import { ArrowRight, Check, Copy, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/hooks/use-toast';
-import SiteLayout, { usePageMetadata } from '@/components/SiteLayout';
+import SiteLayout from '@/components/SiteLayout';
 import TrustIndicator from '@/components/TrustIndicator';
+
+import { trackPromptEvent } from '@/lib/analytics';
+import { promptExamples } from '@/lib/prompt-examples';
 
 const taskTypes = [
   { label: 'General', value: 'General' },
@@ -17,11 +20,6 @@ const defaultDraft = 'Write a one-page explanation of how rainbows form.';
 const exampleDraft = 'Write a sales pitch for a scheduling app for independent barbers.';
 
 export default function Index() {
-  usePageMetadata({
-    title: 'FixMyPrompts: AI Prompt Improvement Tool & Optimizer for Gemini, ChatGPT, Claude, Midjourney & More',
-    description: 'Turn a rough idea into a clearer AI prompt for writing, research, problem solving, or image generation. Free to try.',
-    path: '/',
-  });
   const [inputPrompt, setInputPrompt] = useState('');
   const [category, setCategory] = useState('General');
   const [improvedPrompt, setImprovedPrompt] = useState('');
@@ -32,6 +30,15 @@ export default function Index() {
   const [error, setError] = useState('');
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const resultHeadingRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    const exampleId = new URLSearchParams(window.location.search).get('example');
+    const example = promptExamples.find(item => item.id === exampleId);
+    if (example && !inputRef.current?.value) {
+      setInputPrompt(example.draft);
+      setCategory(example.category);
+    }
+  }, []);
 
   useEffect(() => {
     if (improvedPrompt) resultHeadingRef.current?.focus();
@@ -65,6 +72,7 @@ export default function Index() {
       setCopied(false);
       setImprovedPrompt(data.improvedPrompt);
       setFeedback(null);
+      trackPromptEvent('prompt_rewrite_success');
     } catch (cause) {
       if (cause instanceof DOMException && cause.name === 'AbortError') {
         setError('The request took too long. Please try again.');
@@ -77,7 +85,12 @@ export default function Index() {
   };
 
   const copy = async () => {
-    try { await navigator.clipboard.writeText(improvedPrompt); setCopied(true); window.setTimeout(() => setCopied(false), 1800); }
+    try {
+      await navigator.clipboard.writeText(improvedPrompt);
+      trackPromptEvent('prompt_copy');
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    }
     catch { toast({ title: 'Copy failed', description: 'Select the prompt and copy it manually.', variant: 'destructive' }); }
   };
 

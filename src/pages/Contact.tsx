@@ -1,13 +1,7 @@
 import { useEffect } from 'react';
-import SiteLayout, { usePageMetadata } from '@/components/SiteLayout';
+import SiteLayout from '@/components/SiteLayout';
 
 const Contact = () => {
-  usePageMetadata({
-    title: 'Contact FixMyPrompts',
-    description: 'Contact the FixMyPrompts team with questions or feedback.',
-    path: '/contact',
-  });
-
   useEffect(() => {
     // Load Calendly script
     const script = document.createElement('script');
