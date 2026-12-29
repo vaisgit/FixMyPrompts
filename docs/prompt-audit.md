@@ -29,3 +29,7 @@ LIMIT 100;
 ```
 
 This is an abuse investigation signal, not proof that a visitor is a bot. IP hashes can group traffic from shared networks and can change when the HMAC key is rotated.
+
+## Staging feedback
+
+Staging thumbs-up/down feedback uses the separate Worker `fixmyprompts-staging-feedback` and D1 database `fixmyprompts_staging_feedback`. It stores only aggregate `likes` and `dislikes`; it does not write to the production Durable Object. The Pages project has `VITE_FEEDBACK_API_URL` set for both its production and preview build environments.
