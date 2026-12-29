@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Check, Copy } from 'lucide-react';
+import { ArrowRight, Check, Copy, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/hooks/use-toast';
@@ -188,6 +188,7 @@ export default function Index() {
                     onClick={() => sendFeedback(true)}
                     className="min-h-11 rounded-lg border-[#788578] bg-transparent px-3 hover:bg-[#edf1e9] hover:text-slate-900 motion-reduce:transition-none"
                   >
+                    <ThumbsUp aria-hidden="true" />
                     Helpful
                   </Button>
                   <Button
@@ -197,6 +198,7 @@ export default function Index() {
                     onClick={() => sendFeedback(false)}
                     className="min-h-11 rounded-lg border-[#788578] bg-transparent px-3 hover:bg-[#edf1e9] hover:text-slate-900 motion-reduce:transition-none"
                   >
+                    <ThumbsDown aria-hidden="true" />
                     Not helpful
                   </Button>
                 </>
