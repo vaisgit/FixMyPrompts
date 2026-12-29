@@ -13,6 +13,7 @@ const taskTypes = [
   { label: 'Problem solving', value: 'Problem Solving' },
   { label: 'Image generation', value: 'Image Generation' },
 ];
+const defaultDraft = 'Write a one-page explanation of how rainbows form.';
 const exampleDraft = 'Write a sales pitch for a scheduling app for independent barbers.';
 
 export default function Index() {
@@ -46,11 +47,9 @@ export default function Index() {
   const improve = async (event: React.FormEvent) => {
     event.preventDefault();
     if (loading || feedbackPending) return;
-    if (!inputPrompt.trim()) {
-      setError('Enter a draft or try the example.');
-      inputRef.current?.focus();
-      return;
-    }
+    const hasDraft = inputPrompt.trim().length > 0;
+    const originalPrompt = hasDraft ? inputPrompt : defaultDraft;
+    if (!hasDraft) setInputPrompt(originalPrompt);
     setError('');
     setLoading(true);
     try {
@@ -58,7 +57,7 @@ export default function Index() {
       const timeout = window.setTimeout(() => controller.abort(), 45000);
       let response: Response;
       try {
-        response = await fetch(`${import.meta.env.VITE_API_BASE_URL ?? ''}/api/rewrite`, { method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ originalPrompt: inputPrompt, category }) });
+        response = await fetch(`${import.meta.env.VITE_API_BASE_URL ?? ''}/api/rewrite`, { method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ originalPrompt, category }) });
       } finally { window.clearTimeout(timeout); }
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || (response.status === 429 ? 'The AI request quota is exhausted. Please try again later.' : response.status >= 500 ? 'The prompt service is having trouble. Please try again shortly.' : 'Please edit the prompt and try again.'));
@@ -123,7 +122,7 @@ export default function Index() {
             id="prompt-input"
             maxLength={8000}
             value={inputPrompt}
-            placeholder={`e.g. ${exampleDraft}`}
+            placeholder={defaultDraft}
             onChange={event => {
               setInputPrompt(event.target.value);
               if (error) setError('');

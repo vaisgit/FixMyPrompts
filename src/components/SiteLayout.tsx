@@ -42,7 +42,7 @@ export default function SiteLayout({ children }: { children: ReactNode }) {
     </header>
     {children}
     <footer className="mt-auto border-t border-slate-200 bg-[#f8f7f3]">
-      <div className="mx-auto max-w-6xl px-4 py-2 text-xs text-slate-500 sm:px-8">© {new Date().getFullYear()} FixMyPrompts</div>
+      <div className="mx-auto max-w-6xl px-4 py-2 text-xs text-slate-500 sm:px-8">© 2027 FixMyPrompts</div>
     </footer>
   </div>;
 }
