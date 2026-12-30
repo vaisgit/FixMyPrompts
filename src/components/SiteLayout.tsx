@@ -17,7 +17,7 @@ export default function SiteLayout({ children }: { children: ReactNode }) {
     <footer className="mt-auto border-t border-slate-200 bg-[#f8f7f3]">
       <div className="mx-auto flex min-h-11 max-w-6xl items-center justify-between gap-4 px-4 text-xs text-slate-600 sm:px-8">
         <span>© 2027 FixMyPrompts</span>
-        <a href="/examples" className="inline-flex min-h-11 items-center rounded underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">Prompt examples</a>
+        <a href="/how-to-improve-ai-prompts" className="inline-flex min-h-11 items-center rounded underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">Prompting guide</a>
       </div>
     </footer>
   </div>;

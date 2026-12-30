@@ -1,3 +1,5 @@
+import { guidePages } from './content/guide-pages';
+
 export const pages = [
   {
     path: '/',
@@ -23,14 +25,14 @@ export const pages = [
     load: () => import('./pages/Contact'),
     hydrate: true,
   },
-  {
-    path: '/examples',
-    file: 'examples.html',
-    title: 'AI Prompt Examples: Before and After | FixMyPrompts',
-    description: 'See how to improve three AI prompts for explanations, competitor research, and image generation. Try each rough draft in the free prompt improver.',
-    load: () => import('./pages/PromptExamples'),
+  ...guidePages.map(guide => ({
+    path: guide.path,
+    file: `${guide.path.slice(1)}.html`,
+    title: `${guide.title} | FixMyPrompts`,
+    description: guide.description,
+    load: () => import('./pages/PromptGuide'),
     hydrate: false,
-  },
+  })),
 ];
 
 export const notFound = {

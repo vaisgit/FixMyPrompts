@@ -61,7 +61,7 @@ try {
   const { pages, notFound } = await import(pathToFileURL(resolve(ssrDir, 'pages.mjs')).href);
   for (const page of [...pages, notFound]) {
     const { default: Page } = await page.load();
-    const markup = renderToString(createElement(Page));
+    const markup = renderToString(createElement(Page, { path: page.path }));
     const html = pageMetadata(template, page, page === notFound)
       .replace('<div id="root"></div>', () => `<div id="root" data-page="${page.path}">${markup}</div>`);
     const pageChunk = manifest[page.clientEntry];

@@ -9,9 +9,9 @@ async function renderPage() {
   const page = pageForPath(root.dataset.page ?? window.location.pathname);
   const { default: Page } = await page.load();
   if (root.dataset.page) {
-    hydrateRoot(root, <Page />);
+    hydrateRoot(root, <Page path={page.path} />);
   } else {
-    createRoot(root).render(<Page />);
+    createRoot(root).render(<Page path={page.path} />);
   }
 }
 
